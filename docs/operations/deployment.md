@@ -7,6 +7,7 @@
 | 目标 | 入口 | 适用场景 |
 |---|---|---|
 | 单机 Agent | `make install-agent` | 无平台连接的主机采集、检测和本地调查 |
+| GitHub 发行包 | Release 页面中的 `install.sh` | 可追溯的 standalone 候选版本或正式版本 |
 | 本地管理平台 | `make deploy` | 端云链路、集中管理和开发验证 |
 
 当前 Compose 配置面向单机开发和验证，默认凭据、无安全插件的 OpenSearch 以及宿主机暴露的基础设施端口不应直接用于生产环境。
@@ -44,6 +45,68 @@ sudo sysarmorctl agent health
 | `/usr/local/bin/sysarmorctl` | 管理命令行 |
 
 默认配置运行 managed Tetragon、host scope 和 observe-only 模式，不连接平台。注册信息由 enrollment 写入本地状态，不应手工添加到 YAML。自定义安装路径和配置项见[配置参考](../reference/configuration.md)。
+
+### 安装 GitHub 发行包
+
+在 GitHub Releases 页面选择目标版本，使用该版本说明中的固定 URL。候选版本标记为
+Pre-release；正式版本不带该标记：
+
+```bash
+curl -fsSL https://github.com/PKU-ASAL/sysarmor/releases/download/<tag>/install.sh | sudo bash
+```
+
+公开发行包支持 Linux x86_64；默认 `linux-systemd` profile 安装主机服务，
+`linux-container` profile 用于容器镜像。RC tag 采用 `vX.Y.Z-rc.N`，正式版本采用
+`vX.Y.Z`。安装脚本下载同一 Release 的归档，校验固定 SHA-256，安装后等待 Agent 健康检查
+通过。重复安装会更新程序和 systemd unit，但保留已有配置、策略和本地数据。
+
+GitHub 公开归档只包含 SysArmor。安装时从 Tetragon 官方 Release 下载锁定版本并校验固定
+SHA-256，从而避免在第三方许可证清单完成前重新分发其二进制。需要完全离线的一体包时，仍须先完成
+第三方 LICENSE、NOTICE、SBOM 和源代码提供义务审查。
+
+可使用 GitHub CLI 验证构建来源：
+
+```bash
+gh attestation verify sysarmor-agent-linux-amd64-<tag>.tar.gz --repo PKU-ASAL/sysarmor
+```
+
+### 安装到容器镜像
+
+容器 profile 在 Docker build 阶段只安装文件并写入 `namespace/self` 配置，不启动 eBPF。
+容器运行时由 `/usr/local/bin/sysarmor-container-entrypoint` 先启动 Agent，等待健康后再执行
+Dockerfile 的业务命令：
+
+```dockerfile
+FROM ubuntu:22.04
+
+ARG SYSARMOR_INSTALL_URL
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends bash ca-certificates curl util-linux \
+    && rm -rf /var/lib/apt/lists/*
+RUN curl -fsSL "$SYSARMOR_INSTALL_URL" \
+    | bash -s -- --profile linux-container
+
+ENTRYPOINT ["/usr/local/bin/sysarmor-container-entrypoint"]
+CMD ["sleep", "infinity"]
+```
+
+运行容器时必须提供 eBPF 所需权限与宿主机资源，并配置容器级恢复：
+
+```bash
+docker run -d --name sysarmor-endpoint \
+  --privileged --cgroupns=host --restart unless-stopped \
+  -v /sys/kernel/btf/vmlinux:/sys/kernel/btf/vmlinux:ro \
+  -v /sys/fs/bpf:/sys/fs/bpf \
+  <image>
+```
+
+入口脚本原样执行其参数。改造 Vulhub 等已有镜像时，必须把原 `ENTRYPOINT` 及参数作为
+SysArmor 入口的业务命令显式保留，否则可能跳过配置展开、权限切换、数据库初始化或漏洞环境准备。
+不同 Vulhub 镜像的入口语义并不统一，应逐镜像验证，不能假设通用 Dockerfile 自动兼容。
+
+容器内 root 仍可 kill Agent；入口脚本会让容器异常退出，Docker restart policy 负责恢复，避免业务
+在 Agent 消失后静默继续运行。这是故障可见与恢复机制，不是防篡改边界。需要抵抗容器内高权限攻击者时，
+应由宿主机 Agent 与 eBPF LSM 提供外部保护。
 
 ## 启动本地平台
 
@@ -106,22 +169,25 @@ make release RELEASE_VERSION=v1.0.0
 
 产物写入 `dist/release/`。Package 服务提供不可变字节，Manager 管理 artifact 元数据、channel、一次性 enrollment 和安装脚本。
 
-当前 Agent bundle 还包含 Tetragon、bpftool、gops 和 BPF 对象等第三方资产。仓库根目录的 MulanPSL-2.0 只覆盖 SysArmor，不改变第三方组件的许可证。在完成逐项许可证清单、LICENSE/NOTICE 携带和全部打包文件完整性校验前，该 bundle 只用于开发与评估，不能作为已经完成外部分发合规的制品发布。
+本地平台 Agent bundle 还包含 Tetragon、bpftool、gops 和 BPF 对象等第三方资产。仓库根目录的 MulanPSL-2.0 只覆盖 SysArmor，不改变第三方组件的许可证。在完成逐项许可证清单、LICENSE/NOTICE 携带和全部打包文件完整性校验前，该一体 bundle 只用于开发与评估，不能作为已经完成外部分发合规的制品发布。GitHub 发行包使用不携带 Tetragon 二进制的 thin 包，不属于该一体 bundle。
 
 推荐从 Manager Console 的 Deploy 页面选择 artifact、channel 和安装 profile，然后在目标端执行生成的安装命令。完整流程为：
 
 ```text
 构建并签名 artifact -> 绑定 channel -> 创建一次性 enrollment
--> 下载并校验安装器和包 -> 端点生成私钥与 CSR
+-> 用一次性 bootstrap ticket 获取安装器 -> 下载并校验包
+-> 端点生成私钥与 CSR
 -> Manager 签发 tenant/Agent 绑定证书 -> Agent 连接 Gateway
 ```
 
-Manager 只保存 enrollment token 的哈希，端点私钥不离开端点。默认只上传 enrollment 边界之后的数据；只有明确需要历史数据时才启用 `--upload-history`。
+安装 URL 中只包含一次性 bootstrap ticket。ticket 首次读取安装脚本后失效，Manager 同时轮换 enrollment token；安装器将 token 写入临时 `0600` 文件，并通过 Authorization header 下载受保护 artifact，避免凭据进入 URL、代理访问日志和进程参数。
+
+Manager 只保存 token 哈希，并以 enrollment 中的 tenant、Agent ID、Gateway 和 TLS server name 为准。端点私钥不离开端点；同一 token 的重试绑定同一公钥和证书。默认只上传 enrollment 边界之后的数据；只有明确需要历史数据时才启用 `--upload-history`。
 
 安装 profile：
 
 - `linux-systemd`：安装并启用 systemd 服务，适用于主机或 VM。
-- `linux-container`：不使用 systemd，scope 为 `namespace/self`，容器入口为 `/opt/sysarmor/agent/bin/sysarmor-agent run --config /etc/sysarmor/agent/agent.yaml`。
+- `linux-container`：不使用 systemd，scope 为 `namespace/self`；Manager 安装器在本次 enrollment 中启动 Agent，业务镜像仍需显式集成容器入口与原业务命令。
 
 ## 生命周期命令
 
