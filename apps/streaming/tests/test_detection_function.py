@@ -14,6 +14,60 @@ from packages.contracts.proto.signal.v1 import signal_pb2
 
 
 class DetectionFunctionTest(unittest.TestCase):
+    def test_model_candidate_metric_predicate_uses_signal_contract(self):
+        candidate = signal_pb2.Signal(
+            detector_kind=signal_pb2.DETECTOR_KIND_MODEL,
+            stage=signal_pb2.SIGNAL_STAGE_CANDIDATE,
+        )
+        conclusion = signal_pb2.Signal(
+            detector_kind=signal_pb2.DETECTOR_KIND_GRAPH,
+            stage=signal_pb2.SIGNAL_STAGE_CONCLUSION,
+        )
+        self.assertTrue(detection._is_model_candidate(candidate))
+        self.assertFalse(detection._is_model_candidate(conclusion))
+
+    def test_windowed_function_keeps_crossing_batch_in_separate_window_entries(self):
+        first = event_record("scope-a", "policy-a", 7, 100, "event-a")
+        second = event_record("scope-a", "policy-a", 7, 10_000_000_100, "event-b")
+        grouped = detection._group_window_records((first, second), 10_000_000_000)
+        self.assertEqual({0, 10_000_000_000}, set(grouped))
+        self.assertEqual(("event-a",), tuple(item.event.id for item in grouped[0]))
+
+    def test_windowed_function_buffers_until_event_time_timer(self):
+        function, runtime = opened_windowed_function()
+        policy = detection_policy("tenant-a", "policy-a", 7)
+        context = ReadContext(
+            {detection.policy_key(policy): policy.SerializeToString()}, watermark_ms=0
+        )
+        record = event_record("scope-a", "policy-a", 7, 100, "event-a")
+
+        self.assertEqual([], list(function.process_element(
+            input_bytes(record), context
+        )))
+        self.assertEqual(1, len(runtime._list_state("window-buffer").values))
+        self.assertEqual(1, runtime.get_state(detection.WINDOW_BUFFER_COUNT_STATE).value())
+        list(function.on_timer(10_000, context))
+        self.assertEqual([], runtime._list_state("window-buffer").values)
+        self.assertEqual(0, runtime.get_state(detection.WINDOW_BUFFER_COUNT_STATE).value())
+
+    def test_windowed_function_flushes_previous_window_before_switching(self):
+        function, runtime = opened_windowed_function()
+        policy = detection_policy("tenant-a", "policy-a", 7)
+        context = ReadContext(
+            {detection.policy_key(policy): policy.SerializeToString()}, watermark_ms=0
+        )
+        first = event_record("scope-a", "policy-a", 7, 100, "event-a")
+        second = event_record("scope-a", "policy-a", 7, 10_000_100_000, "event-b")
+        list(function.process_element(input_bytes(first), context))
+        list(function.process_element(input_bytes(second), context))
+        self.assertEqual(1, function.metrics()["batches"])
+        self.assertEqual(1, len(runtime._list_state("window-buffer").values))
+    def test_detection_function_reports_batch_metrics(self):
+        function, _ = opened_function()
+        self.assertEqual(
+            {"batches": 0, "records": 0, "analysis_ms": 0.0},
+            function.metrics(),
+        )
     def test_single_normalized_record_is_rejected(self):
         function, _ = opened_function()
         policy = detection_policy("tenant-a", "policy-a", 7)
@@ -239,7 +293,7 @@ class DetectionFunctionTest(unittest.TestCase):
             )
         )
 
-        self.assertEqual(1, len(function._detectors))
+        self.assertEqual(0, len(function._detectors))
         self.assertEqual(2, len(runtime.state.values))
 
     def test_timer_removes_expired_detector_state_from_managed_state(self):
@@ -425,7 +479,7 @@ class DetectionFunctionTest(unittest.TestCase):
         context = ReadContext({detection.policy_key(policy): policy.SerializeToString()}, watermark_ms=0)
         record = event_record("agent-a", "policy-a", 7, 100, "event-a")
 
-        with mock.patch.object(detection.DetectorRegistry, "affected_by", return_value=True), mock.patch.object(
+        with mock.patch.object(detection.DetectorRegistry, "triggered_by", return_value=True), mock.patch.object(
             function, "_restore_detector", wraps=function._restore_detector
         ) as restore:
             list(function.process_element(input_bytes(record), context))
@@ -437,24 +491,14 @@ class DetectionFunctionTest(unittest.TestCase):
         record = event_record("scope-a", "policy-a", 7, 100, "event-a")
 
         with mock.patch.object(
-            detection.DetectorRegistry, "affected_by", return_value=False
+            detection.DetectorRegistry, "triggered_by", return_value=False
         ) as affected_by:
             available = function._can_append_event(record)
 
         self.assertTrue(available)
         affected_by.assert_called_once_with(
-            frozenset(
-                {
-                    detection.RequiredInput.NORMALIZED_EVENT,
-                    detection.RequiredInput.PROVENANCE_EDGE,
-                }
-            ),
-            frozenset(
-                {
-                    detection.RequiredInput.NORMALIZED_EVENT,
-                    detection.RequiredInput.PROVENANCE_EDGE,
-                }
-            ),
+            frozenset({detection.RequiredInput.NORMALIZED_EVENT, detection.RequiredInput.PROVENANCE_EDGE}),
+            frozenset({detection.RequiredInput.NORMALIZED_EVENT, detection.RequiredInput.PROVENANCE_EDGE}),
             frozenset(),
         )
 
@@ -669,6 +713,9 @@ class DetectionFunctionTest(unittest.TestCase):
         for record in causal_event_records():
             output = list(function.process_element(input_bytes(record), context))
 
+        # Signal arrival is the detector trigger; preceding events only update the graph.
+        output = list(function.process_element(input_bytes(connected), context))
+
         artifacts = [streaming_pb2.AnalysisArtifact.FromString(value) for value in output]
         self.assertTrue(any(item.WhichOneof("payload") == "incident" for item in artifacts))
 
@@ -837,6 +884,13 @@ class DetectionFunctionTest(unittest.TestCase):
 def opened_function():
     runtime = RuntimeContext()
     function = detection.DetectionFunction()
+    function.open(runtime)
+    return function, runtime
+
+
+def opened_windowed_function():
+    runtime = RuntimeContext()
+    function = detection.WindowedDetectionFunction()
     function.open(runtime)
     return function, runtime
 

@@ -76,6 +76,15 @@ class DetectorDelta:
             changed.add(RequiredInput.PROVENANCE_EDGE)
         return frozenset(changed)
 
+    @property
+    def new_candidates(self) -> tuple[signal_pb2.Signal, ...]:
+        """Model Candidate Signals introduced by this analysis window."""
+        return tuple(
+            signal for signal in self.new_signals
+            if signal.detector_kind == signal_pb2.DETECTOR_KIND_MODEL
+            and signal.stage == signal_pb2.SIGNAL_STAGE_CANDIDATE
+        )
+
     def merged(self, other: DetectorDelta) -> DetectorDelta:
         return DetectorDelta(
             new_events=(*self.new_events, *other.new_events),
@@ -86,6 +95,29 @@ class DetectorDelta:
             changed_edge_ids=tuple(sorted(set(self.changed_edge_ids + other.changed_edge_ids))),
             graph_rebuilt=self.graph_rebuilt or other.graph_rebuilt,
         )
+
+
+@dataclass(frozen=True)
+class DetectorBatch:
+    """Bounded incremental input delivered to one detector invocation."""
+
+    window_id: int = 0
+    watermark_ns: int = 0
+    delta: DetectorDelta = field(default_factory=DetectorDelta)
+    graph_delta: object | None = None
+    detector_state: bytes = b""
+
+    @property
+    def new_events(self):
+        return self.delta.new_events
+
+    @property
+    def new_signals(self):
+        return self.delta.new_signals
+
+    @property
+    def new_candidates(self):
+        return self.delta.new_candidates
 
 
 @dataclass(frozen=True)
@@ -135,6 +167,7 @@ class DetectorInputs:
     policy: object | None = None
     delta: DetectorDelta = field(default_factory=DetectorDelta)
     detector_state: bytes = b""
+    batch: DetectorBatch | None = None
 
     @property
     def candidates(self) -> tuple[signal_pb2.Signal, ...]:
@@ -169,6 +202,7 @@ class Detector(Protocol):
     version: str
     required_inputs: tuple[RequiredInput, ...]
     signal_kinds: frozenset[int] | None
+    trigger_inputs: tuple[RequiredInput, ...]
     state_requirements: StateRequirements
 
     def analyze(self, inputs: DetectorInputs) -> DetectionResult: ...

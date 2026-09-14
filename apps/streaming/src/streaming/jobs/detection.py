@@ -1,6 +1,8 @@
 """Build bounded detection state and emit analysis artifacts."""
 
 import json
+import struct
+import time
 from collections import OrderedDict
 from dataclasses import dataclass
 
@@ -14,7 +16,8 @@ from pyflink.datastream.state import (
 )
 
 from packages.contracts.proto.streaming.v1 import streaming_pb2
-from streaming.engine.detection_state import (
+from packages.contracts.proto.signal.v1 import signal_pb2
+from streaming.detection.state import (
     MAX_SCOPE_RECORDS,
     DetectionState,
 )
@@ -29,19 +32,26 @@ BYTE_ARRAY = Types.PRIMITIVE_ARRAY(Types.BYTE())
 POLICY_STATE = MapStateDescriptor("detection-policies", Types.STRING(), BYTE_ARRAY)
 RARITY_POLICY_STATE = MapStateDescriptor("rarity-policies", Types.STRING(), BYTE_ARRAY)
 TELEMETRY_STATE = ListStateDescriptor("bounded-telemetry", BYTE_ARRAY)
+WINDOW_BUFFER_STATE = ListStateDescriptor("window-buffer", BYTE_ARRAY)
+WINDOW_BUFFER_COUNT_STATE = ValueStateDescriptor("window-buffer-count", Types.LONG())
 EMITTED_STATE = ListStateDescriptor("emitted-artifacts", Types.STRING())
 DETECTOR_STATE = MapStateDescriptor("detector-states", Types.STRING(), BYTE_ARRAY)
 DETECTOR_STATE_EXPIRY = MapStateDescriptor(
     "detector-state-expiries", Types.STRING(), Types.LONG()
 )
 CLEANUP_TIMER_STATE = ValueStateDescriptor("cleanup-timer", Types.LONG())
+WINDOW_TIMER_STATE = ValueStateDescriptor("window-timer", Types.LONG())
 TELEMETRY_COUNT_STATE = ValueStateDescriptor("telemetry-count", Types.LONG())
 SIGNAL_COUNT_STATE = ValueStateDescriptor("signal-count", Types.LONG())
 RARITY_STATE = ListStateDescriptor("rarity-observations", Types.STRING())
 LATE_TAG = OutputTag("late-telemetry", BYTE_ARRAY)
 FAILURE_TAG = OutputTag("detection-failures", BYTE_ARRAY)
+METRICS_TAG = OutputTag("detection-metrics", BYTE_ARRAY)
 MIN_WATERMARK_MS = -(1 << 63)
 DEFAULT_OUT_OF_ORDERNESS_MS = 5_000
+MAX_WINDOW_CANDIDATES = 64
+MAX_WINDOW_GRAPH_DELTA = 2_048
+DETECTOR_BUDGET_MS = 5_000
 CLEANUP_TIMER_BUCKET_MS = 1_000
 MAX_CACHED_AGENT_SCOPES = 64
 MAX_CACHED_RECORDS = MAX_SCOPE_RECORDS
@@ -55,6 +65,7 @@ class DetectionStreams:
     artifacts: object
     late: object
     failures: object
+    metrics: object
 
 
 class TelemetryTimestampAssigner(TimestampAssigner):
@@ -154,6 +165,7 @@ class DetectionFunction(KeyedBroadcastProcessFunction):
         self._detectors = OrderedDict()
         self._detector_policies = {}
         self._cached_record_counts = {}
+        self._metrics = {"batches": 0, "records": 0, "analysis_ms": 0.0}
 
     def open(self, runtime_context):
         self._telemetry = runtime_context.get_list_state(TELEMETRY_STATE)
@@ -168,6 +180,7 @@ class DetectionFunction(KeyedBroadcastProcessFunction):
         self._detectors = OrderedDict()
         self._detector_policies = {}
         self._cached_record_counts = {}
+        self._metrics = {"batches": 0, "records": 0, "analysis_ms": 0.0}
 
     def process_broadcast_element(self, value, ctx):
         policy = streaming_pb2.DetectionPolicySnapshot.FromString(bytes(value))
@@ -204,12 +217,24 @@ class DetectionFunction(KeyedBroadcastProcessFunction):
             self._telemetry_count.update(_state_count(self._telemetry_count) + len(records))
             self._schedule_cleanup(ctx, max(_record_expiry_ns(item, policy) for item in records))
             return
+        yield from self._process_records(records, ctx)
+
+    def _process_records(self, records, ctx):
+        record = records[0]
+        policy = _require_policy(ctx, record, POLICY_STATE)
         detector = self._restore_detector(record, ctx)
         cache_key = _cache_key(record)
         policies = self._detector_policies[cache_key]
         policies.update(self._policies_for(ctx, records, policy))
         scope_key = record.context.analysis_scope_key
         results = detector.process_batch(records, 0, policies)
+        self._metrics["batches"] += 1
+        self._metrics["records"] += len(records)
+        self._metrics["analysis_ms"] += sum(
+            float(result.metrics.get("analysis_ms", 0.0))
+            for result in results
+            if hasattr(result, "metrics")
+        )
         for result in results:
             if result.failure is not None:
                 if result.failure.retryable:
@@ -284,7 +309,7 @@ class DetectionFunction(KeyedBroadcastProcessFunction):
     def _can_append_event(self, record) -> bool:
         return (
             record.WhichOneof("payload") == "event"
-            and not DetectorRegistry.affected_by(
+            and not DetectorRegistry.triggered_by(
                 EVENT_CHANGED_INPUTS, EVENT_CHANGED_INPUTS, frozenset()
             )
             and _cache_key(record) not in self._detectors
@@ -369,6 +394,9 @@ class DetectionFunction(KeyedBroadcastProcessFunction):
         self._detector_policies.pop(cache_key, None)
         self._cached_record_counts.pop(cache_key, None)
 
+    def metrics(self) -> dict[str, int | float]:
+        return dict(self._metrics)
+
     def _schedule_cleanup(self, ctx, timestamp_ns: int) -> None:
         if timestamp_ns <= 0:
             return
@@ -414,9 +442,170 @@ class DetectionFunction(KeyedBroadcastProcessFunction):
         )
 
 
+class WindowedDetectionFunction(DetectionFunction):
+    """Buffer one keyed scope and invoke detection at a bounded window edge."""
+
+    window_size_ns = 10_000_000_000
+    max_window_records = 256
+
+    def open(self, runtime_context):
+        super().open(runtime_context)
+        self._window_buffer = runtime_context.get_list_state(WINDOW_BUFFER_STATE)
+        self._window_buffer_count = runtime_context.get_state(WINDOW_BUFFER_COUNT_STATE)
+        self._window_timer = runtime_context.get_state(WINDOW_TIMER_STATE)
+
+    def process_element(self, value, ctx):
+        try:
+            records, _ = _decode_batch(value)
+        except ValueError as error:
+            yield FAILURE_TAG, _batch_failure(bytes(value), str(error))
+            return
+        policy = _require_policy(ctx, records[0], POLICY_STATE)
+        current = tuple(record for record in records if not _record_is_late(record, _watermark_ns(ctx)))
+        if len(current) != len(records):
+            for record in records:
+                if _record_is_late(record, _watermark_ns(ctx)):
+                    yield LATE_TAG, streaming_pb2.LateTelemetry(
+                        telemetry=record, watermark_unix_nano=_watermark_ns(ctx)
+                    ).SerializeToString()
+        if not current:
+            return
+        latest_observed = max(_record_observed_ns(record) for record in current)
+        for window_id in sorted(self._window_ids()):
+            if window_id + self.window_size_ns <= latest_observed:
+                yield from self._flush_window(ctx, 0, window_id)
+        windows = _group_window_records(current, self.window_size_ns)
+        for window_id, records in sorted(windows.items()):
+            buffered_count = self._upsert_window(window_id, records)
+            end_ns = window_id + self.window_size_ns
+            timer_ms = _cleanup_timer_ms(end_ns)
+            current_timer = _state_count(self._window_timer)
+            if not current_timer or timer_ms < current_timer:
+                self._window_timer.update(timer_ms)
+            ctx.timer_service().register_event_time_timer(timer_ms)
+            if buffered_count >= self.max_window_records:
+                yield from self._flush_window(ctx, timer_ms, window_id)
+
+    def on_timer(self, timestamp, ctx):
+        cleanup_timer = _state_count(self._cleanup_timer)
+        for window_id in self._window_ids():
+            if _cleanup_timer_ms(window_id + self.window_size_ns) == timestamp:
+                yield from self._flush_window(ctx, timestamp, window_id)
+        if cleanup_timer and timestamp == cleanup_timer:
+            yield from super().on_timer(timestamp, ctx)
+
+    def _flush_window(self, ctx, timestamp, window_id=None):
+        entries = list(self._window_buffer.get())
+        selected = []
+        remaining = []
+        for entry in entries:
+            entry_window, records = _decode_window_entry(entry)
+            if window_id is None or entry_window == window_id:
+                selected.extend(records)
+            else:
+                remaining.append(entry)
+        self._window_buffer.update(remaining)
+        self._window_buffer_count.update(sum(len(_decode_window_entry(item)[1]) for item in remaining))
+        self._window_timer.update(
+            min((_cleanup_timer_ms(item + self.window_size_ns) for item in self._window_ids()), default=0)
+        )
+        values = tuple(selected)
+        if values:
+            started = time.perf_counter()
+            yield from self._process_records(values, ctx)
+            yield METRICS_TAG, json.dumps({
+                "job": JOB_NAME,
+                "scope": values[0].context.analysis_scope_key,
+                "agent_id": values[0].context.agent_id,
+                "window_start_ns": min(_record_observed_ns(item) for item in values),
+                "window_end_ns": max(_record_observed_ns(item) for item in values),
+                "input_records": len(values),
+                "candidate_count": sum(
+                    1 for item in values
+                    if item.WhichOneof("payload") == "signal"
+                    and _is_model_candidate(item.signal)
+                ),
+                "graph_delta_records": sum(
+                    1 for item in values if item.WhichOneof("payload") == "event"
+                ),
+                "flush_reason": "timer" if timestamp else "count",
+                "processing_ms": (time.perf_counter() - started) * 1000,
+                "budget_ms": DETECTOR_BUDGET_MS,
+                "budget_exceeded": (time.perf_counter() - started) * 1000 > DETECTOR_BUDGET_MS,
+                "candidate_budget_exceeded": sum(
+                    1 for item in values
+                    if item.WhichOneof("payload") == "signal"
+                    and _is_model_candidate(item.signal)
+                ) > MAX_WINDOW_CANDIDATES,
+                "graph_delta_budget_exceeded": sum(
+                    1 for item in values if item.WhichOneof("payload") == "event"
+                ) > MAX_WINDOW_GRAPH_DELTA,
+                "state_bytes": sum(len(value) for _, value in self._detector_state.items()),
+            }, sort_keys=True).encode()
+
+    def _window_ids(self):
+        return tuple(_decode_window_entry(item)[0] for item in self._window_buffer.get())
+
+    def _upsert_window(self, window_id, records):
+        entries = list(self._window_buffer.get())
+        updated = False
+        output = []
+        for entry in entries:
+            existing_id, existing = _decode_window_entry(entry)
+            if existing_id == window_id:
+                merged = existing + tuple(records)
+                output.append(_encode_window_entry(window_id, merged))
+                updated = True
+            else:
+                output.append(entry)
+        if not updated:
+            output.append(_encode_window_entry(window_id, records))
+        self._window_buffer.update(output)
+        total = sum(len(_decode_window_entry(item)[1]) for item in output)
+        self._window_buffer_count.update(total)
+        return next(
+            len(_decode_window_entry(item)[1])
+            for item in output
+            if _decode_window_entry(item)[0] == window_id
+        )
+
+
 def telemetry_key(value) -> str:
     records, _ = _decode_batch(value)
     return _cache_key(records[0])
+
+
+def _group_window_records(records, window_size_ns):
+    grouped = {}
+    for record in records:
+        observed = _record_observed_ns(record)
+        window_id = observed // window_size_ns * window_size_ns
+        grouped.setdefault(window_id, []).append(record)
+    return {window_id: tuple(values) for window_id, values in grouped.items()}
+
+
+def _is_model_candidate(signal):
+    return (
+        signal.detector_kind == signal_pb2.DETECTOR_KIND_MODEL
+        and signal.stage == signal_pb2.SIGNAL_STAGE_CANDIDATE
+    )
+
+
+def _encode_window_entry(window_id, records):
+    batch = streaming_pb2.NormalizedTelemetryBatch(
+        schema_version="sysarmor.telemetry.normalized.batch/v1",
+        records=records,
+    )
+    return struct.pack(">q", int(window_id)) + batch.SerializeToString()
+
+
+def _decode_window_entry(value):
+    raw = bytes(value)
+    if len(raw) < 8:
+        raise ValueError("invalid window buffer entry")
+    window_id = struct.unpack(">q", raw[:8])[0]
+    batch = streaming_pb2.NormalizedTelemetryBatch.FromString(raw[8:])
+    return window_id, tuple(batch.records)
 
 
 def _cache_key(record) -> str:
@@ -442,7 +631,7 @@ def build_graph(telemetry_stream, policy_stream, out_of_orderness_ms=DEFAULT_OUT
     keyed = rarity.key_by(telemetry_key, key_type=Types.STRING())
     policies = policy_stream.broadcast(POLICY_STATE)
     artifacts = keyed.connect(policies).process(
-        DetectionFunction(), output_type=BYTE_ARRAY
+        WindowedDetectionFunction(), output_type=BYTE_ARRAY
     )
     return DetectionStreams(
         artifacts=artifacts,
@@ -452,6 +641,7 @@ def build_graph(telemetry_stream, policy_stream, out_of_orderness_ms=DEFAULT_OUT
         failures=validated.get_side_output(FAILURE_TAG).union(
             artifacts.get_side_output(FAILURE_TAG)
         ),
+        metrics=artifacts.get_side_output(METRICS_TAG),
     )
 
 

@@ -48,6 +48,18 @@ class DetectionResultTest(unittest.TestCase):
 
 
 class DetectorInputsTest(unittest.TestCase):
+    def test_detector_batch_exposes_only_incremental_changes(self):
+        contracts = load_contracts()
+        event = event_pb2.CanonicalEvent(id="event-a")
+        signal = signal_pb2.Signal(id="candidate-a")
+        batch = contracts.DetectorBatch(
+            window_id=7,
+            delta=contracts.DetectorDelta(new_events=(event,), new_signals=(signal,)),
+        )
+        self.assertEqual(7, batch.window_id)
+        self.assertEqual((event,), batch.new_events)
+        self.assertEqual((signal,), batch.new_signals)
+
     def test_delta_carries_only_current_changes(self):
         contracts = load_contracts()
         event = event_pb2.CanonicalEvent(id="event-a")
@@ -67,6 +79,19 @@ class DetectorInputsTest(unittest.TestCase):
         self.assertEqual(("event-old",), delta.expired_event_refs)
         self.assertEqual(("signal-old",), delta.expired_signal_refs)
         self.assertTrue(delta.graph_rebuilt)
+
+    def test_delta_exposes_new_model_candidates(self):
+        contracts = load_contracts()
+        candidate = signal_pb2.Signal(
+            id="candidate-a", detector_kind=signal_pb2.DETECTOR_KIND_MODEL,
+            stage=signal_pb2.SIGNAL_STAGE_CANDIDATE,
+        )
+        conclusion = signal_pb2.Signal(
+            id="conclusion-a", detector_kind=signal_pb2.DETECTOR_KIND_GRAPH,
+            stage=signal_pb2.SIGNAL_STAGE_CONCLUSION,
+        )
+        delta = contracts.DetectorDelta(new_signals=(candidate, conclusion))
+        self.assertEqual(("candidate-a",), tuple(item.id for item in delta.new_candidates))
 
     def test_candidates_derive_model_candidate_subset(self):
         contracts = load_contracts()

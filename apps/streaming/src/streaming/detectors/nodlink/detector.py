@@ -22,12 +22,20 @@ class NodlinkDetector:
     name = "nodlink"
     version = "1"
     required_inputs = (RequiredInput.SIGNAL, RequiredInput.PROVENANCE_EDGE)
+    trigger_inputs = (RequiredInput.SIGNAL,)
     signal_kinds = frozenset({signal_pb2.DETECTOR_KIND_MODEL})
     state_requirements = StateRequirements(keyed=True, version=2)
 
     def analyze(self, inputs: DetectorInputs) -> DetectionResult:
         state = NodlinkState.decode(inputs.detector_state)
-        terminals, rejected = terminals_from_signals(inputs.candidates)
+        candidates = _candidate_inputs(inputs)
+        terminals, rejected = terminals_from_signals(candidates)
+        if _can_skip_update(state, inputs, terminals):
+            return DetectionResult(
+                algorithm_name=self.name,
+                algorithm_version=self.version,
+                diagnostics={"status": "unchanged", "campaign_count": len(state.campaigns)},
+            )
         campaigns = update_campaigns(
             inputs.graph,
             state.campaigns,
@@ -36,15 +44,17 @@ class NodlinkDetector:
             inputs.delta.graph_rebuilt,
             _updated_ns(inputs),
             cross_lineage_enabled(inputs.policy),
+            inputs.delta.changed_node_ids,
+            inputs.delta.changed_edge_ids,
         )
         findings = tuple(_finding(inputs.graph, item) for item in campaigns)
         detected = tuple(item for item in findings if item[1].eligible)
         signals = tuple(
-            _campaign_signal(campaign, score, inputs.candidates)
+            _campaign_signal(campaign, score, inputs.signals)
             for campaign, score, _ in detected
         )
         detection_findings = tuple(
-            _detection_finding(campaign, score, evidence, signal, inputs.candidates)
+            _detection_finding(campaign, score, evidence, signal, inputs.signals)
             for (campaign, score, evidence), signal in zip(detected, signals)
         )
         return DetectionResult(
@@ -62,6 +72,24 @@ class NodlinkDetector:
 def _finding(graph, campaign):
     evidence = graph.subgraph(set(campaign.node_ids), set(campaign.edge_ids))
     return campaign, score_campaign(campaign, evidence), evidence
+
+
+def _candidate_inputs(inputs):
+    if inputs.delta.graph_rebuilt or not inputs.detector_state:
+        return inputs.candidates
+    return inputs.batch.new_candidates if inputs.batch is not None else inputs.delta.new_candidates
+
+
+def _can_skip_update(state, inputs, terminals):
+    if terminals or inputs.delta.expired_signal_refs or inputs.delta.graph_rebuilt:
+        return False
+    changed_nodes = set(inputs.delta.changed_node_ids)
+    changed_edges = set(inputs.delta.changed_edge_ids)
+    return not any(
+        changed_nodes.intersection(campaign.node_ids)
+        or changed_edges.intersection(campaign.edge_ids)
+        for campaign in state.campaigns
+    )
 
 
 def _campaign_signal(campaign, score, candidates):

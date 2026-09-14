@@ -8,8 +8,8 @@ from threading import Thread
 from packages.contracts.proto.incident.v1 import incident_pb2
 from packages.contracts.proto.signal.v1 import signal_pb2
 from packages.contracts.proto.streaming.v1 import streaming_pb2
-from streaming.projection import project_artifact
-from streaming.runtime.opensearch import OpenSearchProjector
+from streaming.projection.transform import project_artifact
+from streaming.projection.opensearch import OpenSearchProjector
 from streaming.jobs.projection import ProjectionFunction
 
 
@@ -108,6 +108,10 @@ class ProjectionTest(unittest.TestCase):
         function.close()
         self.assertTrue(projector.flushed)
 
+    def test_projection_function_reports_processed_records(self):
+        function = ProjectionFunction()
+        self.assertEqual({"processed_records": 0}, function.metrics())
+
     def test_opensearch_projector_puts_idempotent_document_to_kind_index(self):
         received = []
 
@@ -135,6 +139,7 @@ class ProjectionTest(unittest.TestCase):
             )
             projector.put(project_artifact(artifact.SerializeToString()))
             projector.flush()
+            self.assertEqual(1, projector.metrics()["flushed_documents"])
         finally:
             server.shutdown()
             server.server_close()

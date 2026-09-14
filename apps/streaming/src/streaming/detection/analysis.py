@@ -1,7 +1,9 @@
 from dataclasses import dataclass, field, replace
 import logging
+import time
 
 from streaming.detectors.contracts import (
+    DetectorBatch,
     DetectorDelta,
     DetectorInputs,
     RequiredInput,
@@ -9,9 +11,9 @@ from streaming.detectors.contracts import (
 )
 from streaming.detectors.registry import DetectorRegistry
 from streaming.investigation.convergence import decide
-from streaming.engine.correlation import build
+from streaming.graph.index import build
 from streaming.investigation.investigation import investigate
-from streaming.engine.provenance import ProvenanceGraph
+from streaming.graph.state import ProvenanceGraph
 
 
 LOGGER = logging.getLogger(__name__)
@@ -24,11 +26,12 @@ class AnalysisResult:
     detector_states: dict[str, bytes] = field(default_factory=dict)
     detector_state_updates: dict[str, int] = field(default_factory=dict)
     detector_diagnostics: tuple[dict, ...] = ()
+    metrics: dict = field(default_factory=dict)
 
 
 def analyze(
     events, signals, policy, scorer=None, context=None, graph=None, delta=None,
-    detector_states=None,
+    detector_states=None, window_id=0, watermark_ns=0,
 ) -> AnalysisResult:
     incremental = delta is not None
     delta = delta or DetectorDelta()
@@ -41,12 +44,22 @@ def analyze(
         policy=policy,
         context=context,
         delta=delta,
+        batch=DetectorBatch(
+            window_id,
+            watermark_ns,
+            delta,
+            {
+                "node_ids": delta.changed_node_ids,
+                "edge_ids": delta.changed_edge_ids,
+            },
+        ),
     )
     states = dict(detector_states or {})
     available_inputs = _available_inputs(inputs, delta)
     available_signal_kinds = frozenset(
         signal.detector_kind for signal in inputs.signals
     )
+    started = time.perf_counter()
     results, state_updates, diagnostics = _run_detectors(
         inputs,
         delta,
@@ -60,7 +73,17 @@ def analyze(
     incidents = ()
     if decision.incident:
         incidents = investigate(view, results, decision, scorer)
-    return AnalysisResult(cloud_signals, incidents, states, state_updates, diagnostics)
+    return AnalysisResult(
+        cloud_signals, incidents, states, state_updates, diagnostics,
+        {
+            "analysis_ms": (time.perf_counter() - started) * 1000,
+            "detector_count": len(results),
+            "cloud_signal_count": len(cloud_signals),
+            "incident_count": len(incidents),
+            "input_event_count": len(events),
+            "input_signal_count": len(signals),
+        },
+    )
 
 
 def _run_detectors(
@@ -79,7 +102,7 @@ def _run_detectors(
     for detector in detectors:
         state_key = detector_state_key(detector)
         missing_state = _prepare_detector_state(detector, state_key, states)
-        affected = DetectorRegistry.detector_affected_by(
+        affected = DetectorRegistry.detector_triggered_by(
             detector,
             delta.changed_inputs,
             available_inputs,
@@ -94,6 +117,7 @@ def _run_detectors(
         detector_inputs = _inputs_for(
             detector, inputs, detector_delta, states.get(state_key, b"")
         )
+        started = time.perf_counter()
         try:
             result = detector.analyze(detector_inputs)
         except Exception as error:
@@ -101,6 +125,16 @@ def _run_detectors(
             LOGGER.warning("detector analysis failed: %s", failure, exc_info=True)
             diagnostics.append(failure)
             continue
+        elapsed_ms = (time.perf_counter() - started) * 1000
+        diagnostics.append({
+            "detector": detector.name,
+            "version": detector.version,
+            "status": "ok",
+            "processing_ms": elapsed_ms,
+            "state_bytes": len(result.state_update or states.get(state_key, b"")),
+            "new_event_count": len(detector_delta.new_events),
+            "new_signal_count": len(detector_delta.new_signals),
+        })
         if result.state_update is not None:
             if not detector.state_requirements.keyed:
                 raise ValueError(f"detector {detector.name} returned undeclared keyed state")
@@ -121,6 +155,11 @@ def _inputs_for(detector, inputs, delta, detector_state):
         graph=(inputs.graph if RequiredInput.PROVENANCE_EDGE in required else None),
         delta=_delta_for(required, delta),
         detector_state=detector_state,
+        batch=replace(
+            inputs.batch,
+            delta=_delta_for(required, delta),
+            detector_state=detector_state,
+        ) if inputs.batch is not None else None,
     )
 
 

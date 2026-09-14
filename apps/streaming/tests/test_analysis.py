@@ -9,7 +9,7 @@ from packages.contracts.proto.signal.v1 import signal_pb2
 
 def load_analysis():
     try:
-        return importlib.import_module("streaming.engine.analysis")
+        return importlib.import_module("streaming.detection.analysis")
     except ModuleNotFoundError as error:
         raise AssertionError("analysis operator is not implemented") from error
 
@@ -75,6 +75,11 @@ class AnalysisTest(unittest.TestCase):
 
         self.assertEqual(["healthy"], calls)
         self.assertEqual("failing", result.detector_diagnostics[0]["detector"])
+        healthy = result.detector_diagnostics[1]
+        self.assertEqual("healthy", healthy["detector"])
+        self.assertEqual("ok", healthy["status"])
+        self.assertGreaterEqual(healthy["processing_ms"], 0)
+        self.assertEqual(0, healthy["state_bytes"])
 
     def test_incremental_delta_runs_only_detectors_affected_by_changed_inputs(self):
         module = load_analysis()

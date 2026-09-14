@@ -8,8 +8,10 @@ from streaming.detectors.contracts import (
     RequiredInput,
 )
 from streaming.detectors.registry import DetectorRegistry
-from streaming.engine.analysis import analyze
-from streaming.engine.provenance import ProvenanceGraph
+from streaming.detection.analysis import analyze
+from streaming.graph.state import ProvenanceGraph
+from streaming.windows.accumulator import WindowBatch
+from streaming.detection.state_parts import CampaignState, GraphState, SignalState
 
 
 DEFAULT_STATE_RETENTION_NS = 300_000_000_000
@@ -54,6 +56,11 @@ class AgentAnalysisContext:
     pending_delta: DetectorDelta = field(default_factory=DetectorDelta)
     detector_states: dict[str, bytes] = field(default_factory=dict)
     detector_state_expiries: dict[str, int] = field(default_factory=dict)
+    event_snapshot: list = field(default_factory=list)
+    signal_snapshot: list = field(default_factory=list)
+    graph_state: GraphState = field(default_factory=GraphState)
+    signal_state: SignalState = field(default_factory=SignalState)
+    campaign_state: CampaignState = field(default_factory=CampaignState)
 
 
 class DetectionState:
@@ -63,6 +70,10 @@ class DetectionState:
 
     def process(self, record, watermark_ns: int, policies: dict) -> DetectionResult:
         return self.process_batch([record], watermark_ns, policies)[0]
+
+    def process_window(self, window: WindowBatch, policies: dict):
+        """Process one event-time window as one detector computation unit."""
+        return self.process_batch(window.records, window.watermark_ns, policies)
 
     def process_batch(self, records, watermark_ns: int, policies: dict):
         if not records:
@@ -161,11 +172,15 @@ class DetectionState:
         scope.latest_ns = max(scope.latest_ns, observed_ns)
         if record.WhichOneof("payload") == "event":
             scope.events.append((observed_ns, record))
+            scope.event_snapshot.append(record.event)
         else:
             scope.signals.append((observed_ns, record))
+            scope.signal_snapshot.append(record.signal)
         if out_of_order:
             scope.events.sort(key=_record_order)
             scope.signals.sort(key=_record_order)
+            scope.event_snapshot = [item.event for _, item in scope.events]
+            scope.signal_snapshot = [item.signal for _, item in scope.signals]
         expiry = observed_ns + _retention_ns(policy)
         scope.expiries[_record_id(record)] = expiry
         scope.next_expiry_ns = min(scope.next_expiry_ns or expiry, expiry)
@@ -176,6 +191,7 @@ class DetectionState:
         changed_nodes, changed_edges = (), ()
         if graph_rebuilt:
             scope.graph = ProvenanceGraph.from_events(self._events(scope))
+            scope.graph_state.graph = scope.graph
             changed_nodes = scope.graph.node_ids()
             changed_edges = tuple(edge_id for edge_id, _ in scope.graph.edges())
         elif record.WhichOneof("payload") == "event":
@@ -197,7 +213,7 @@ class DetectionState:
         signal_kinds = frozenset(
             record.signal.detector_kind for _, record in scope.signals
         )
-        return DetectorRegistry.affected_by(
+        return DetectorRegistry.triggered_by(
             delta.changed_inputs, frozenset(available), signal_kinds
         )
 
@@ -217,8 +233,8 @@ class DetectionState:
     def _analyze(scope, record, policy, watermark_ns, delta):
         context = record.context
         result = analyze(
-            [item.event for _, item in scope.events],
-            [item.signal for _, item in scope.signals],
+            scope.event_snapshot,
+            scope.signal_snapshot,
             policy.detection,
             context=AnalysisContext(
                 tenant_id=context.tenant_id,
@@ -236,6 +252,8 @@ class DetectionState:
             graph=scope.graph,
             delta=delta,
             detector_states=scope.detector_states,
+            window_id=watermark_ns,
+            watermark_ns=watermark_ns,
         )
         scope.pending_delta = DetectorDelta()
         DetectionState._update_detector_states(
@@ -247,11 +265,13 @@ class DetectionState:
     def _update_detector_states(scope, result, observed_ns, policy) -> None:
         active_keys = set(result.detector_states)
         scope.detector_states = result.detector_states
+        scope.campaign_state.detector_states = result.detector_states
         scope.detector_state_expiries = {
             key: expiry
             for key, expiry in scope.detector_state_expiries.items()
             if key in active_keys
         }
+        scope.campaign_state.detector_state_expiries = scope.detector_state_expiries
         for key, ttl_ns in result.detector_state_updates.items():
             scope.detector_state_expiries[key] = observed_ns + (
                 ttl_ns or _retention_ns(policy)
@@ -285,7 +305,7 @@ class DetectionState:
         scope = self._scopes.get(record.context.analysis_scope_key)
         if scope is None:
             return True
-        return DetectorRegistry.affected_by(
+        return DetectorRegistry.triggered_by(
             frozenset(
                 {RequiredInput.NORMALIZED_EVENT, RequiredInput.PROVENANCE_EDGE}
             ),
@@ -327,6 +347,8 @@ class DetectionState:
             )
         scope.next_expiry_ns = min(scope.expiries.values(), default=0)
         self._scopes[scope_key] = scope
+        scope.event_snapshot = [item.event for _, item in scope.events]
+        scope.signal_snapshot = [item.signal for _, item in scope.signals]
         scope.graph = ProvenanceGraph.from_events(self._events(scope))
         scope.pending_delta = DetectorDelta(graph_rebuilt=True)
 
@@ -374,6 +396,8 @@ class DetectionState:
         eviction = self._evict(scope, policy)
         self._expire_detector_states(scope, scope.latest_ns)
         if eviction.changed:
+            scope.event_snapshot = [item.event for _, item in scope.events]
+            scope.signal_snapshot = [item.signal for _, item in scope.signals]
             scope.graph = ProvenanceGraph.from_events(self._events(scope))
             scope.pending_delta = scope.pending_delta.merged(DetectorDelta(
                 expired_event_refs=eviction.event_refs,

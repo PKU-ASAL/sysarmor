@@ -19,13 +19,13 @@ from streaming.detectors.contracts import (
     RequiredInput,
     StateRequirements,
 )
-from streaming.engine.correlation import (
+from streaming.graph.index import (
     build,
     common_labels,
     entities_for,
     related,
 )
-from streaming.engine.identity import signal_digest
+from streaming.graph.identity import signal_digest
 from streaming.detectors.shortest_path import connecting_evidence
 
 
@@ -39,6 +39,7 @@ class RuleCorrelationDetector:
     name = "rule-correlation-v1"
     version = "1"
     required_inputs = (RequiredInput.SIGNAL, RequiredInput.PROVENANCE_EDGE)
+    trigger_inputs = (RequiredInput.SIGNAL,)
     signal_kinds = frozenset({signal_pb2.DETECTOR_KIND_RULE})
     state_requirements = StateRequirements()
 

@@ -1,4 +1,5 @@
 import unittest
+from unittest import mock
 
 from packages.contracts.proto.policy.v1 import policy_pb2
 from packages.contracts.proto.signal.v1 import signal_pb2
@@ -8,14 +9,74 @@ from tests.test_analysis import causal_events, endpoint_signal, process
 from streaming.detectors.nodlink.detector import NodlinkDetector
 from streaming.detectors.contracts import DetectorInputs
 from streaming.detectors.contracts import DetectorDelta
-from streaming.engine.provenance import ProvenanceGraph
-from streaming.engine.analysis import analyze
+from streaming.graph.state import ProvenanceGraph
+from streaming.detection.analysis import analyze
 from streaming.detectors.nodlink.state import Campaign, NodlinkState
 from streaming.detectors.nodlink.terminal import Terminal, terminals_from_signals
 from streaming.detectors.nodlink.campaign import update_campaigns
 
 
 class NodlinkDetectorTest(unittest.TestCase):
+    def test_unrelated_graph_delta_does_not_rebuild_campaigns(self):
+        graph = ProvenanceGraph.from_events(causal_events())
+        detector = NodlinkDetector()
+        candidate = model_signal("p-curl", "exec-curl")
+        first = detector.analyze(DetectorInputs(
+            events=tuple(causal_events()), signals=(candidate,), graph=graph,
+            delta=DetectorDelta(new_signals=(candidate,)),
+        ))
+        with mock.patch(
+            "streaming.detectors.nodlink.detector.update_campaigns",
+            wraps=update_campaigns,
+        ) as update:
+            result = detector.analyze(DetectorInputs(
+                signals=(candidate,), graph=graph, detector_state=first.state_update,
+                delta=DetectorDelta(changed_node_ids=("process:unrelated",)),
+            ))
+        update.assert_not_called()
+        self.assertEqual((), result.derived_signals)
+
+    def test_graph_delta_rebuilds_only_affected_campaign(self):
+        graph = ProvenanceGraph.from_events(causal_events())
+        detector = NodlinkDetector()
+        candidate = model_signal("p-curl", "exec-curl")
+        first = detector.analyze(DetectorInputs(
+            events=tuple(causal_events()), signals=(candidate,), graph=graph,
+            delta=DetectorDelta(new_signals=(candidate,)),
+        ))
+        state = NodlinkState.decode(first.state_update)
+        unrelated = Campaign(
+            "campaign-other", "sha256:other", (), ("process:unrelated",), (), 0
+        )
+        encoded = NodlinkState((*state.campaigns, unrelated)).encode()
+        with mock.patch(
+            "streaming.detectors.nodlink.campaign._rebuild",
+            wraps=__import__("streaming.detectors.nodlink.campaign", fromlist=["_rebuild"])._rebuild,
+        ) as rebuild:
+            detector.analyze(DetectorInputs(
+                signals=(candidate,), graph=graph, detector_state=encoded,
+                delta=DetectorDelta(changed_node_ids=("process:p-curl",)),
+            ))
+        self.assertEqual(1, rebuild.call_count)
+
+    def test_incremental_analysis_only_maps_new_model_candidates(self):
+        candidates = (model_signal("p-curl", "exec-curl"),)
+        graph = ProvenanceGraph.from_events(causal_events())
+        detector = NodlinkDetector()
+        first = detector.analyze(DetectorInputs(
+            signals=candidates, graph=graph,
+            delta=DetectorDelta(new_signals=candidates),
+        ))
+        with mock.patch(
+            "streaming.detectors.nodlink.detector.terminals_from_signals",
+            wraps=__import__("streaming.detectors.nodlink.terminal", fromlist=["terminals_from_signals"]).terminals_from_signals,
+        ) as mapped:
+            detector.analyze(DetectorInputs(
+                signals=candidates, graph=graph, detector_state=first.state_update,
+                delta=DetectorDelta(new_events=tuple(causal_events())),
+            ))
+        self.assertEqual((), mapped.call_args.args[0])
+
     def test_maps_model_signals_to_terminal_scores_and_evidence(self):
         candidates = [
             model_signal("p-curl", "exec-curl"),
@@ -122,10 +183,12 @@ class NodlinkDetectorTest(unittest.TestCase):
         detector = NodlinkDetector()
         first = detector.analyze(DetectorInputs(
             signals=(model_signal("p-curl", "exec-curl"),), graph=graph,
+            delta=DetectorDelta(new_signals=(model_signal("p-curl", "exec-curl"),)),
         ))
         second = detector.analyze(DetectorInputs(
             signals=(model_signal("p-bash", "exec-bash"),), graph=graph,
             detector_state=first.state_update,
+            delta=DetectorDelta(new_signals=(model_signal("p-bash", "exec-bash"),)),
         ))
 
         self.assertEqual(("nodlink_campaign",), tuple(item.name for item in second.derived_signals))
