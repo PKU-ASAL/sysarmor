@@ -165,6 +165,8 @@ Detection topology 的每个 fresh VM case 会先创建一次性 enrollment，�
 
 Detection 的默认 `alert_score`/`evidence_score` 门槛为 `0.9`，同时仍要求所有真值文件中的 required Event/Signal 全部命中。可通过 `SYSARMOR_DETECTION_MIN_SCORE` 临时提高或降低分数门槛；降低门槛不会放宽 required 标签检查。
 
+性能和效果 benchmark 默认使用 fresh VM/enrollment；复用 managed Agent 需要显式设置 `SYSARMOR_BENCH_REUSE_MANAGED=1`，避免历史 spool、checkpoint、enrollment epoch 和累计计数污染结果。
+
 Detection Suite 在真实端云链路上判断恶意和良性行为是否产生预期 Event 和
 Signal：
 
