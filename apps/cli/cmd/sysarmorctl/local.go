@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -382,7 +383,7 @@ func writeEventFrames(stream controlplanev1.AgentControlPlaneService_WatchEvents
 			return nil
 		}
 		if err != nil {
-			if status.Code(err) == codes.DeadlineExceeded {
+			if status.Code(err) == codes.DeadlineExceeded || errors.Is(err, context.DeadlineExceeded) {
 				return nil
 			}
 			return err
@@ -404,7 +405,7 @@ func writeSignalFrames(stream controlplanev1.AgentControlPlaneService_WatchSigna
 			return nil
 		}
 		if err != nil {
-			if status.Code(err) == codes.DeadlineExceeded {
+			if status.Code(err) == codes.DeadlineExceeded || errors.Is(err, context.DeadlineExceeded) {
 				return nil
 			}
 			return err
@@ -426,7 +427,7 @@ func writeSignalFramesWithEvents(ctx context.Context, client controlplanev1.Agen
 			return nil
 		}
 		if err != nil {
-			if status.Code(err) == codes.DeadlineExceeded {
+			if status.Code(err) == codes.DeadlineExceeded || errors.Is(err, context.DeadlineExceeded) {
 				return nil
 			}
 			return err
