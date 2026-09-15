@@ -40,3 +40,6 @@ deployments/.env
 
 # deployment PKI runtime secrets
 deploy/security/agent-plane-mtls/runtime/
+
+# Local deployment credentials
+deploy/.env

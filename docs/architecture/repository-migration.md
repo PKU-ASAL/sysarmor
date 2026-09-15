@@ -31,7 +31,7 @@
 | deploy/images | deploy/images | 基础设施镜像 |
 | deploy/images/manager、gateway、manager-ui、streaming | deploy/images 下同名目录 | 同步 Dockerfile COPY 和构建脚本 |
 | deploy/images/vm | deploy/images/vm | 预构建二进制镜像；同步 VM 上传路径 |
-| deploy/security/pki | deploy/security/pki | 运行时材料保留且忽略 Git |
+| deploy/security | deploy/security | 运行时材料保留且忽略 Git |
 | release/endpoint | release/endpoint | 安装器、默认内容和 package-agent.sh 先整体迁移，保持相邻依赖 |
 | release/packages | release/packages | 发布脚本与安装模板 |
 | release/sensors | release/sensors | 传感器版本和安装资源 |

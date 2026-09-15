@@ -84,7 +84,7 @@ describe("deploy data", () => {
 
     expect(command.install_command).toContain("agent-install.sh");
     expect(client.post).toHaveBeenCalledWith(
-      "/ui/release/endpoint-command",
+      "/ui/deploy/agent-command",
       expect.objectContaining({
         agent_id: "agent-prod-001",
         profile: "linux-container",

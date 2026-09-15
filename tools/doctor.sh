@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 COMPOSE_FILE="${PLATFORM_COMPOSE:-$ROOT/deploy/compose/platform.yaml}"
-SECRET_DIR="${PKI_RUNTIME_DIR:-$ROOT/deploy/security/pki/agent-plane-mtls/runtime}"
+SECRET_DIR="${PKI_RUNTIME_DIR:-$ROOT/deploy/security/agent-plane-mtls/runtime}"
 MANAGER_URL="${SYSARMOR_MANAGER_URL:-http://127.0.0.1:19443}"
 UI_URL="${SYSARMOR_MANAGER_UI_URL:-http://127.0.0.1:4173}"
 COOKIE_JAR="$(mktemp)"

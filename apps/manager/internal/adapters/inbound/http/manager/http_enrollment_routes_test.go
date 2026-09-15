@@ -20,7 +20,7 @@ func TestEnrollmentRoutesHandleEveryEnrollmentEndpoint(t *testing.T) {
 		{http.MethodPost, "/api/v1/enrollment-certificate"},
 		{http.MethodPost, "/api/v1/unenrollment-completions"},
 		{http.MethodGet, "/api/v1/ui/deploy/options"},
-		{http.MethodPost, "/api/v1/ui/release/endpoint-command"},
+		{http.MethodPost, "/api/v1/ui/deploy/agent-command"},
 	} {
 		t.Run(endpoint.path, func(t *testing.T) {
 			recorder := httptest.NewRecorder()
