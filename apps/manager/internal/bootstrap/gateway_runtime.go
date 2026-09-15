@@ -210,7 +210,8 @@ func newGatewayHealthServer(address string, mtls bool, metrics *gatewayapp.Batch
 	mux.HandleFunc("/metrics", func(writer http.ResponseWriter, _ *http.Request) {
 		writeGatewayJSON(writer, metrics.Snapshot())
 	})
-	return &http.Server{Addr: address, Handler: mux}
+	return &http.Server{Addr: address, Handler: mux, ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout: 15 * time.Second, WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second}
 }
 
 func writeGatewayJSON(writer http.ResponseWriter, value any) {

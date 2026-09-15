@@ -45,6 +45,8 @@ Nodlink consumes endpoint Model Candidate Signals and emits per-Campaign Finding
 subgraphs. See the [Detector development guide](docs/guides/detector-development.md) and [detection
 concepts](docs/concepts/detection.md).
 
+Cloud Detection also exports per-Detector timing, `graph_rebuild_calls`, and path-cache metrics. See the [detection performance review](docs/guides/detection-performance-review.md).
+
 ## Quickstart
 
 On a systemd-based x86_64 Linux host:

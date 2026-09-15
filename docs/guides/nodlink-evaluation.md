@@ -111,10 +111,13 @@ make -C test down ENV=vm-topology
 | `nodlink_campaign_duplication` | 同一 Campaign 被重复输出的比例 |
 | `nodlink_latency_p95_ms` | Candidate 到 Nodlink Conclusion 的 p95 延迟 |
 | `nodlink_detector_processing_ms` | Detection Job 导出的 Nodlink 处理耗时 |
+| `graph_rebuild_calls` | 当前批次实际调用 `ProvenanceGraph.from_events()` 的次数 |
 | `nodlink_detector_state_bytes` | Detection Job 导出的 Nodlink 状态大小 |
 | `stream_pending_backlog` | Gateway 已接受但尚未完成 Stream projection 的 Candidate 数 |
 
 `unavailable` 表示实验缺少形成该指标所需的真实产物，不等于零。
+
+性能/效果 benchmark 默认使用 fresh VM 和新的 enrollment epoch，避免历史 spool、checkpoint 和累计计数污染当前 cohort。Candidate 报告同时保留累计值与 `created_delta`、`spooled_delta`、`accepted_unique_delta`、`duplicate_ack_delta`；duplicate ACK 表示幂等重试，不计入新增 Candidate。
 
 ## 最近一次 Smoke 实验
 

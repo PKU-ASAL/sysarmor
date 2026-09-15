@@ -30,7 +30,7 @@ services:
       RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
       RUSTFS_CONSOLE_ENABLE: "true"
       RUSTFS_ACCESS_KEY: sysarmor
-      RUSTFS_SECRET_KEY: sysarmor-secret
+      RUSTFS_SECRET_KEY: ${SYSARMOR_S3_SECRET_KEY:?SYSARMOR_S3_SECRET_KEY must be set}
       RUSTFS_UNSAFE_BYPASS_DISK_CHECK: "true"
     volumes:
       - flink-checkpoints:/data
@@ -53,7 +53,7 @@ services:
       PYTHONPATH: /opt/sysarmor/streaming/src
       S3_ENDPOINT: http://rustfs:9000
       S3_ACCESS_KEY: sysarmor
-      S3_SECRET_KEY: sysarmor-secret
+      S3_SECRET_KEY: ${SYSARMOR_S3_SECRET_KEY:?SYSARMOR_S3_SECRET_KEY must be set}
       S3_BUCKET: sysarmor-flink
 
   flink-jobmanager:
@@ -75,7 +75,7 @@ services:
         s3.endpoint: http://rustfs:9000
         s3.path.style.access: true
         s3.access-key: sysarmor
-        s3.secret-key: sysarmor-secret
+        s3.secret-key: ${SYSARMOR_S3_SECRET_KEY:?SYSARMOR_S3_SECRET_KEY must be set}
         taskmanager.memory.process.size: 3072m
         taskmanager.memory.flink.size: 2048m
         taskmanager.memory.jvm-metaspace.size: 768m
@@ -100,7 +100,7 @@ services:
         s3.endpoint: http://rustfs:9000
         s3.path.style.access: true
         s3.access-key: sysarmor
-        s3.secret-key: sysarmor-secret
+        s3.secret-key: ${SYSARMOR_S3_SECRET_KEY:?SYSARMOR_S3_SECRET_KEY must be set}
         taskmanager.memory.process.size: 3072m
         taskmanager.memory.flink.size: 2048m
         taskmanager.memory.jvm-metaspace.size: 768m

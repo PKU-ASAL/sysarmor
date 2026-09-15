@@ -44,6 +44,8 @@ Agent 未注册或断网时仍可本地采集、检测和查询。注册只增�
 Signal，为每个 Campaign 输出带证据子图的独立 Finding。详见[Detector 开发指南](docs/guides/detector-development.md)
 和[检测概念](docs/concepts/detection.md)。
 
+云侧同时输出逐 Detector 耗时、`graph_rebuild_calls` 和路径缓存指标；性能复盘见[检测性能复盘](docs/guides/detection-performance-review.md)。
+
 ## 快速开始
 
 在使用 systemd 的 x86_64 Linux 主机上：
