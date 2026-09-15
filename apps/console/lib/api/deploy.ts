@@ -20,7 +20,7 @@ export function generateAgentInstallCommand(
   request: DeployAgentCommandRequest,
   options: { signal?: AbortSignal } = {},
 ) {
-  return client.post<DeployAgentCommandResponse>("/ui/deploy/agent-command", request, {
+  return client.post<DeployAgentCommandResponse>("/ui/release/endpoint-command", request, {
     signal: options.signal,
   });
 }

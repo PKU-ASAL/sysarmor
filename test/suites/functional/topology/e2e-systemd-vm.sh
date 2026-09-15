@@ -48,7 +48,7 @@ if [[ ! -f "$SIGNING_KEY" ]]; then
   echo "[e2e-agent-systemd-vm][ERROR] missing artifact signing key: $SIGNING_KEY" >&2
   exit 1
 fi
-"$REPO/deployments/agent/package-agent.sh" \
+"$REPO/release/endpoint/package-agent.sh" \
   --version topology-test \
   --output "$TMP/sysarmor-agent-linux-amd64.tar.gz" \
   --agent-bin "$REPO/dist/bin/sysarmor-agent" \

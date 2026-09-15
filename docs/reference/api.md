@@ -26,7 +26,7 @@ Manager 默认监听容器端口 `9443`，本地 Compose 映射为 `19443`。除
 |---|---|---|
 | `GET` | `/api/v1/ui/overview` | 总览计数和服务健康 |
 | `GET` | `/api/v1/ui/deploy/options` | artifact、channel、profile 与部署选项 |
-| `POST` | `/api/v1/ui/deploy/agent-command` | 创建 enrollment 并生成安装命令 |
+| `POST` | `/api/v1/ui/release/endpoint-command` | 创建 enrollment 并生成安装命令 |
 | `GET` | `/api/v1/search/fields` | 可搜索字段元数据 |
 | `POST` | `/api/v1/search` | tenant 约束的 Event/Signal 搜索 |
 | `POST` | `/api/v1/search/histogram` | 当前搜索的时间桶聚合 |

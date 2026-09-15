@@ -42,7 +42,7 @@ grep -Fq 'RELEASE_PROXY_URL="${RELEASE_PROXY_URL-https://gh-proxy.org}"' "$RELEA
 grep -Fq -- '--no-cache' "$RELEASE/run.sh"
 grep -Fq -- '--build-arg "SYSARMOR_TETRAGON_URL=$TETRAGON_URL"' "$RELEASE/run.sh"
 grep -Fq 'TETRAGON_URL="$(resolve_tetragon_url)"' "$RELEASE/run.sh"
-grep -Fq 'deployments/sensors/tetragon/bundle.env' "$RELEASE/config.sh"
+grep -Fq 'release/sensors/tetragon/bundle.env' "$RELEASE/config.sh"
 grep -Fq -- '--privileged' "$RELEASE/run.sh"
 grep -Fq -- '--cgroupns=host' "$RELEASE/run.sh"
 grep -Fq '/sys/kernel/btf/vmlinux:/sys/kernel/btf/vmlinux:ro' "$RELEASE/run.sh"

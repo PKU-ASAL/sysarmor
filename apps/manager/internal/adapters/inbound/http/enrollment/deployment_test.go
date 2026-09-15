@@ -25,7 +25,7 @@ func TestDeployAgentCommandUsesEnrollmentCreateService(t *testing.T) {
 	}}
 	handler := NewHandler(Options{Create: create, Resolve: fixedRequestResolver(tenantID),
 		PublicURL: "https://manager.example/base"})
-	request := httptest.NewRequest(http.MethodPost, "/api/v1/ui/deploy/agent-command", strings.NewReader(`{
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/ui/release/endpoint-command", strings.NewReader(`{
 		"tenant_id":"tenant-a","agent_id":"agent-a","gateway_addr":"gateway:9444",
 		"channel":"linux-systemd-missing","artifact_id":"artifact-a","ttl":"1h"
 	}`))

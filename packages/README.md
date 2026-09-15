@@ -32,7 +32,7 @@
 
 `contracts/controlmodel` 由 Agent SQLite 与 Manager PostgreSQL 共同消费，`contracts/health` 由 Agent Runtime 与 Manager HTTP/identity 共同消费，因此二者属于跨产品稳定契约。
 
-只有 Agent 消费的 Policy、Event、Response 业务模型归属 `apps/agent/internal/domain`。不得通过 alias、forwarding package 或兼容 facade 维持旧共享路径；出现真实第二产品消费者时，再以独立契约评审决定是否提取。
+只有 Agent 消费的 Policy、Event、Response 业务模型归属 `apps/endpoint/internal/domain`。不得通过 alias、forwarding package 或兼容 facade 维持旧共享路径；出现真实第二产品消费者时，再以独立契约评审决定是否提取。
 
 ## 依赖方向
 

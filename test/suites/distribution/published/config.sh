@@ -57,7 +57,7 @@ resolve_download_url() {
 }
 
 resolve_tetragon_url() {
-  local bundle_env="$TEST_ROOT/../deployments/sensors/tetragon/bundle.env"
+  local bundle_env="$TEST_ROOT/../release/sensors/tetragon/bundle.env"
   local TETRAGON_URL=""
   [[ -f "$bundle_env" ]] || {
     echo "[release][ERROR] 缺少 Tetragon bundle 配置: $bundle_env" >&2

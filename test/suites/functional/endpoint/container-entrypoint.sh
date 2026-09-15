@@ -2,7 +2,7 @@
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
-ENTRYPOINT="$REPO/deployments/agent/sysarmor-container-entrypoint"
+ENTRYPOINT="$REPO/release/endpoint/sysarmor-container-entrypoint"
 WORK="$(mktemp -d)"
 WRAPPER_PID=""
 

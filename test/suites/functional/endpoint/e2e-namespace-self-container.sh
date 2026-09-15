@@ -13,7 +13,7 @@ TARGET_IMAGE="${SYSARMOR_NAMESPACE_SELF_IMAGE:-sysarmor-test/vuln-web:latest}"
 CHANNEL="${SYSARMOR_NAMESPACE_SELF_CHANNEL:-linux-container-dev}"
 MANAGER_PORT="${SYSARMOR_MANAGER_PORT:-19443}"
 GATEWAY_HEALTH_PORT="${SYSARMOR_GATEWAY_HEALTH_PORT:-19445}"
-PKI_DIR="$REPO/deployments/pki/agent-plane-mtls/runtime"
+PKI_DIR="$REPO/deploy/security/pki/agent-plane-mtls/runtime"
 
 mkdir -p "$RESULTS"
 

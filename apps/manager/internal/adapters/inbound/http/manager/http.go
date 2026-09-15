@@ -131,7 +131,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/v1/ui/deploy/options", func(w http.ResponseWriter, r *http.Request) {
 		s.enrollmentRoutes.DeployOptions(w, r)
 	})
-	mux.HandleFunc("/api/v1/ui/deploy/agent-command", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/v1/ui/release/endpoint-command", func(w http.ResponseWriter, r *http.Request) {
 		s.enrollmentRoutes.DeployAgentCommand(w, r)
 	})
 	mux.HandleFunc("/api/v1/search/fields", s.searchRoutes.Fields)

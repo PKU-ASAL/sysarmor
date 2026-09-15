@@ -132,6 +132,15 @@ make test-functional DOMAIN=topology
 make test-functional DOMAIN=all
 ```
 
+本地 Platform API 脚本启动真实 Manager/Gateway，需要显式提供测试依赖地址：
+`SYSARMOR_POSTGRES_DSN`、`SYSARMOR_KAFKA_BROKERS` 和 `SYSARMOR_OPENSEARCH_URL`。
+Kafka 的 advertised listener 必须能从测试宿主机访问；只映射端口而仍广播容器内主机名不足以支持本地测试。
+请使用独立测试数据库，避免测试策略和响应记录写入业务数据库。入口缺少配置时立即失败。
+
+VM topology 使用 `test/.results/pki/vm-topology/compose.env` 保存独立随机测试凭据，权限为 `0600`。
+构建镜像及 VM 内 Compose 均显式读取该配置；上传时不会复制开发机的 `deploy/.env` 和 PKI runtime。
+已有测试配置会复用，避免重启后数据库密码与卷内密码不一致。
+
 `functional-endpoint-local`、`functional-endpoint-container` 和 `functional-platform-full`
 是开发测试实现使用的内部目标，不作为稳定公共入口。
 

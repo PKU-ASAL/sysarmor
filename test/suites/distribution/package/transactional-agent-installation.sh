@@ -140,7 +140,7 @@ run_core() {
     SYSARMOR_CONFIG_DST="$CONFIG" SYSARMOR_POLICY_DST="$POLICY" SYSARMOR_STATE_DIR="$ROOT/state" \
     SYSARMOR_RUNTIME_DIR="$ROOT/run" SYSARMOR_TETRAGON_BUNDLE_DIR="$SENSOR" \
     SYSARMOR_TETRAGON_INSTALL_DIR="$ROOT/opt/agent/sensors" SYSARMOR_DEFAULT_CONTENT_DIR="$CONTENT" \
-    SYSARMOR_AGENT_SOCKET="$ROOT/run/control.sock" "$REPO/deployments/agent/install-core.sh"
+    SYSARMOR_AGENT_SOCKET="$ROOT/run/control.sock" "$REPO/release/endpoint/install-core.sh"
 }
 
 assert_old_installation() {

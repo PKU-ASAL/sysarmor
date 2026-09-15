@@ -13,11 +13,11 @@ Use Conventional Commits such as `feat:`, `fix:`, `refactor:`, `docs:`, and `tes
 | Path | Responsibility |
 |---|---|
 | `apps/*/cmd/` | Flag parsing, process lifecycle, and top-level exit codes |
-| `apps/agent/internal/domain/` | Pure Agent models, state transitions, and deterministic algorithms |
-| `apps/agent/internal/application/` | Agent use cases and orchestration |
-| `apps/agent/internal/ports/` | Narrow interfaces consumed by Agent application code |
-| `apps/agent/internal/adapters/` | Config, SQLite, filesystem, Unix/gRPC, sensor, and system adapters |
-| `apps/agent/internal/bootstrap/` | Technical resource creation and Agent assembly |
+| `apps/endpoint/internal/domain/` | Pure Agent models, state transitions, and deterministic algorithms |
+| `apps/endpoint/internal/application/` | Agent use cases and orchestration |
+| `apps/endpoint/internal/ports/` | Narrow interfaces consumed by Agent application code |
+| `apps/endpoint/internal/adapters/` | Config, SQLite, filesystem, Unix/gRPC, sensor, and system adapters |
+| `apps/endpoint/internal/bootstrap/` | Technical resource creation and Agent assembly |
 | `apps/manager/internal/domain/` | Pure Manager and Worker models and algorithms |
 | `apps/manager/internal/application/` | Manager and Worker use cases and transaction intent |
 | `apps/manager/internal/ports/` | Tenant-scoped interfaces consumed by application code |
@@ -25,7 +25,7 @@ Use Conventional Commits such as `feat:`, `fix:`, `refactor:`, `docs:`, and `tes
 | `apps/manager/internal/bootstrap/` | Manager, Gateway, and Worker assembly |
 | `packages/contracts/proto/` | Agent data-plane and control-plane wire contracts |
 | `packages/` | Stable capabilities genuinely shared by products |
-| `deployments/` | Installers, images, Compose, PKI, and production configuration |
+| `deploy/` | Installers, images, Compose, PKI, and production configuration |
 | `apps/console/` | Manager Console and authentication BFF |
 | `configs/` | Examples loaded only through an explicit apply path |
 | `test/` | Functional, Detection, Performance, Distribution, and release gates |

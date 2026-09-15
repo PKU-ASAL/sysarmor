@@ -31,7 +31,7 @@ make install-agent
 sudo sysarmorctl agent health
 ```
 
-安装器构建 Agent 和 `sysarmorctl`，安装 Tetragon bundle，写入默认配置和策略，并启用 `sysarmor-agent.service`。Sensor installer 未收到本地 archive 时会使用 `deployments/sensors/tetragon/bundle.env` 中的版本与下载地址。
+安装器构建 Agent 和 `sysarmorctl`，安装 Tetragon bundle，写入默认配置和策略，并启用 `sysarmor-agent.service`。Sensor installer 未收到本地 archive 时会使用 `release/sensors/tetragon/bundle.env` 中的版本与下载地址。
 
 | 路径 | 内容 |
 |---|---|
@@ -153,7 +153,7 @@ SYSARMOR_OPENSEARCH_PORT=39200 make deploy
 
 ## 身份与信任
 
-`make auth-init` 在 `deployments/pki/agent-plane-mtls/runtime/` 创建：
+`make auth-init` 在 `deploy/security/pki/agent-plane-mtls/runtime/` 创建：
 
 - Auth.js session 密钥和一次性 bootstrap 管理员凭据；
 - BFF 签发 Manager JWT 所需的 RS256 密钥；

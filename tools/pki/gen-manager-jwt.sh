@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-OUTPUT_DIR="${1:-deployments/pki/agent-plane-mtls/runtime}"
+OUTPUT_DIR="${1:-deploy/security/pki/agent-plane-mtls/runtime}"
 PRIVATE_KEY="$OUTPUT_DIR/manager-jwt-private.pem"
 PUBLIC_KEY="$OUTPUT_DIR/manager-jwt-public.pem"
 

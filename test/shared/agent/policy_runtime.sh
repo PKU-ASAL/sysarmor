@@ -15,7 +15,7 @@ reset_endpoint_policy() {
   baseline_version="$(
     python3 "$ROOT/shared/agent/monotonic_policy.py" \
       "$policy_out/baseline-before.json" \
-      "$REPO/deployments/agent/policy.json" \
+      "$REPO/release/endpoint/policy.json" \
       "$baseline_policy"
   )" || {
     echo "[performance-endpoint][ERROR] failed to generate monotonic baseline endpoint policy" >&2

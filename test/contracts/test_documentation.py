@@ -84,7 +84,7 @@ class DocumentationContractTest(unittest.TestCase):
         sources = (
             "Makefile",
             "test/Makefile",
-            "deployments/packages/build-release.sh",
+            "release/packages/build-release.sh",
             "test/suites/functional/topology/scenario-container.sh",
             "test/suites/functional/endpoint/e2e-namespace-self-container.sh",
             "docs/operations/deployment.md",
