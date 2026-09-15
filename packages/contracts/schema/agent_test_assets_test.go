@@ -16,7 +16,7 @@ func TestOpenSearchExactFieldsUseKeywordMappings(t *testing.T) {
 		"incidents-v1.json": {"id", "tenant_id"},
 		"signals-v2.json":   {"tenant_id", "where", "stage", "detectorKind"},
 	} {
-		raw, err := os.ReadFile(filepath.Join(root, "deployments", "opensearch", "mappings", file))
+		raw, err := os.ReadFile(filepath.Join(root, "deploy", "config", "opensearch", "mappings", file))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -40,7 +40,7 @@ func TestOpenSearchExactFieldsUseKeywordMappings(t *testing.T) {
 
 func TestSignalMappingContainsNoTerminalField(t *testing.T) {
 	root := repositoryRoot(t)
-	raw, err := os.ReadFile(filepath.Join(root, "deployments", "opensearch", "mappings", "signals-v2.json"))
+	raw, err := os.ReadFile(filepath.Join(root, "deploy", "config", "opensearch", "mappings", "signals-v2.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -374,7 +374,7 @@ func TestTestMakefileProvidesActionableDoctor(t *testing.T) {
 
 func TestReleaseBuilderDoesNotDependOnScratchpad(t *testing.T) {
 	root := repositoryRoot(t)
-	raw, err := os.ReadFile(filepath.Join(root, "deployments", "packages", "build-release.sh"))
+	raw, err := os.ReadFile(filepath.Join(root, "release", "packages", "build-release.sh"))
 	if err != nil {
 		t.Fatal(err)
 	}

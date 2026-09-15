@@ -2,7 +2,7 @@
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
-renderer="$REPO/deployments/packages/render-github-release-notes.sh"
+renderer="$REPO/release/packages/render-github-release-notes.sh"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 

@@ -179,7 +179,7 @@ services:
     environment:
       SYSARMOR_OPENSEARCH_URL: http://10.66.0.23:9200
     volumes:
-      - ../../../deployments/opensearch:/opt/sysarmor/opensearch:ro
+      - ../../../deploy/config/opensearch:/opt/sysarmor/opensearch:ro
 
 networks:
   sysarmor-net:

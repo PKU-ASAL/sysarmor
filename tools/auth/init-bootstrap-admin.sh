@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-OUTPUT_DIR="${1:-$ROOT/deployments/pki/agent-plane-mtls/runtime}"
+OUTPUT_DIR="${1:-$ROOT/deploy/security/agent-plane-mtls/runtime}"
 USERNAME_FILE="$OUTPUT_DIR/bootstrap-admin-username"
 PASSWORD_FILE="$OUTPUT_DIR/bootstrap-admin-password"
 AUTH_SECRET_FILE="$OUTPUT_DIR/auth-secret"

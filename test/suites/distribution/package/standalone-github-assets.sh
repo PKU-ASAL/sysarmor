@@ -14,7 +14,7 @@ package="sysarmor-agent-linux-amd64-$version.tar.gz"
 mkdir -p "$WORK/assets"
 tar -C "$WORK/package" -czf "$WORK/assets/$package" .
 
-"$REPO/deployments/packages/build-github-assets.sh" \
+"$REPO/release/packages/build-github-assets.sh" \
   --version "$version" \
   --repository PKU-ASAL/sysarmor \
   --package "$WORK/assets/$package" \

@@ -35,8 +35,8 @@ curl -fsS http://127.0.0.1:19445/metrics
 
 ```bash
 journalctl -u sysarmor-agent -n 200 --no-pager
-docker compose -f deployments/compose.platform.yaml logs --tail=200 manager gateway flink-detection flink-projection
-docker compose -f deployments/compose.platform.yaml ps
+docker compose -f deploy/compose/platform.yaml logs --tail=200 manager gateway flink-detection flink-projection
+docker compose -f deploy/compose/platform.yaml ps
 ```
 
 按链路由前向后排查：
@@ -58,7 +58,7 @@ docker compose -f deployments/compose.platform.yaml ps
 | Agent 身份与本地历史 | `/var/lib/sysarmor/agent/` | 保留权限；身份私钥不得复制到另一 Agent |
 | 平台控制状态 | Compose `postgres-data` | 与目标版本数据库结构兼容 |
 | 搜索投影 | Compose `opensearch-data` | 可从保留的数据源重建时仍建议保留快照 |
-| PKI 和登录机密 | `deployments/pki/agent-plane-mtls/runtime/` | 私密备份，恢复原权限 |
+| PKI 和登录机密 | `deploy/security/agent-plane-mtls/runtime/` | 私密备份，恢复原权限 |
 
 停止写入后再做一致性备份：先停止 Agent 上传或平台写入，再备份 PostgreSQL、OpenSearch 和 PKI，最后记录 release、镜像和 Schema 版本。不要把 Redis 当作权威存储。
 

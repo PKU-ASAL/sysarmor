@@ -44,8 +44,10 @@ WORKLOAD ?= business-normal
 SCENARIO ?=
 POLICIES ?=
 COMPOSE ?= docker compose
-PLATFORM_COMPOSE ?= deployments/compose.platform.yaml
-PKI_RUNTIME_DIR ?= deployments/pki/agent-plane-mtls/runtime
+PLATFORM_COMPOSE ?= deploy/compose/platform.yaml
+COMPOSE_ENV_FILE ?= deploy/.env
+COMPOSE_ARGS := --env-file $(COMPOSE_ENV_FILE) -f $(PLATFORM_COMPOSE)
+PKI_RUNTIME_DIR ?= deploy/security/agent-plane-mtls/runtime
 WEB_DIR ?= apps/console
 WEB_HOST ?= 127.0.0.1
 WEB_DEV_PORT ?= 5173
@@ -72,20 +74,20 @@ build:
 	elif [ "$(SERVICE)" = "packages" ]; then \
 		echo "service packages uses image nginx:alpine; no build needed"; \
 	else \
-		$(COMPOSE) -f $(PLATFORM_COMPOSE) build $(SERVICE); \
+		$(COMPOSE) $(COMPOSE_ARGS) build $(SERVICE); \
 	fi
 
 build-agent-binary:
 	mkdir -p $(BIN_DIR)
-	CGO_ENABLED=0 GOCACHE=$(GOCACHE) go build -o $(BIN_DIR)/sysarmor-agent ./apps/agent/cmd/sysarmor-agent
+	CGO_ENABLED=0 GOCACHE=$(GOCACHE) go build -o $(BIN_DIR)/sysarmor-agent ./apps/endpoint/cmd/sysarmor-agent
 
 build-agent-tools: build-agent-binary
 	CGO_ENABLED=0 GOCACHE=$(GOCACHE) go build -o $(BIN_DIR)/sysarmorctl ./apps/cli/cmd/sysarmorctl
-	CGO_ENABLED=0 GOCACHE=$(GOCACHE) go build -o $(BIN_DIR)/sysarmor-content-sign ./apps/agent/cmd/sysarmor-content-sign
-	CGO_ENABLED=0 GOCACHE=$(GOCACHE) go build -o $(BIN_DIR)/sysarmor-model-sign ./apps/agent/cmd/sysarmor-model-sign
+	CGO_ENABLED=0 GOCACHE=$(GOCACHE) go build -o $(BIN_DIR)/sysarmor-content-sign ./apps/endpoint/cmd/sysarmor-content-sign
+	CGO_ENABLED=0 GOCACHE=$(GOCACHE) go build -o $(BIN_DIR)/sysarmor-model-sign ./apps/endpoint/cmd/sysarmor-model-sign
 
 install-agent: build-agent-tools
-	sudo SYSARMOR_AGENT_BIN=$(BIN_DIR)/sysarmor-agent SYSARMOR_CTL_BIN=$(BIN_DIR)/sysarmorctl SYSARMOR_CONTENT_SIGN_BIN=$(BIN_DIR)/sysarmor-content-sign deployments/agent/install-agent.sh
+	sudo SYSARMOR_AGENT_BIN=$(BIN_DIR)/sysarmor-agent SYSARMOR_CTL_BIN=$(BIN_DIR)/sysarmorctl SYSARMOR_CONTENT_SIGN_BIN=$(BIN_DIR)/sysarmor-content-sign release/endpoint/install-agent.sh
 
 uninstall-agent:
 	sudo systemctl disable --now sysarmor-agent 2>/dev/null || true
@@ -98,8 +100,8 @@ build-binary: build-agent-binary
 	CGO_ENABLED=0 GOCACHE=$(GOCACHE) go build -o $(BIN_DIR)/sysarmor-gateway ./apps/manager/cmd/sysarmor-gateway
 	CGO_ENABLED=0 GOCACHE=$(GOCACHE) go build -o $(BIN_DIR)/sysarmor-manager ./apps/manager/cmd/sysarmor-manager
 	CGO_ENABLED=0 GOCACHE=$(GOCACHE) go build -o $(BIN_DIR)/sysarmorctl ./apps/cli/cmd/sysarmorctl
-	CGO_ENABLED=0 GOCACHE=$(GOCACHE) go build -o $(BIN_DIR)/sysarmor-content-sign ./apps/agent/cmd/sysarmor-content-sign
-	CGO_ENABLED=0 GOCACHE=$(GOCACHE) go build -o $(BIN_DIR)/sysarmor-model-sign ./apps/agent/cmd/sysarmor-model-sign
+	CGO_ENABLED=0 GOCACHE=$(GOCACHE) go build -o $(BIN_DIR)/sysarmor-content-sign ./apps/endpoint/cmd/sysarmor-content-sign
+	CGO_ENABLED=0 GOCACHE=$(GOCACHE) go build -o $(BIN_DIR)/sysarmor-model-sign ./apps/endpoint/cmd/sysarmor-model-sign
 
 test:
 	CGO_ENABLED=0 GOCACHE=$(GOCACHE) go test ./...
@@ -188,7 +190,7 @@ doctor:
 	@PLATFORM_COMPOSE="$(PLATFORM_COMPOSE)" PKI_RUNTIME_DIR="$(PKI_RUNTIME_DIR)" bash tools/doctor.sh
 
 release: build-agent-tools pki
-	bash deployments/packages/build-release.sh \
+	bash release/packages/build-release.sh \
 	  --version "$(RELEASE_VERSION)" \
 	  --os "$(RELEASE_OS)" \
 	  --arch "$(RELEASE_ARCH)" \
@@ -226,31 +228,31 @@ release-stable: check-release-inputs
 
 up: release auth-init
 	@if [ -n "$(SERVICE)" ]; then \
-		$(COMPOSE) -f $(PLATFORM_COMPOSE) up -d --remove-orphans $(SERVICE); \
+		$(COMPOSE) $(COMPOSE_ARGS) up -d --remove-orphans $(SERVICE); \
 	else \
-		$(COMPOSE) -f $(PLATFORM_COMPOSE) up -d --remove-orphans; \
+		$(COMPOSE) $(COMPOSE_ARGS) up -d --remove-orphans; \
 	fi
 
 deploy: build-binary release auth-init
-	$(COMPOSE) -f $(PLATFORM_COMPOSE) up -d --build --remove-orphans
+	$(COMPOSE) $(COMPOSE_ARGS) up -d --build --remove-orphans
 
 down:
 	@if [ -n "$(SERVICE)" ]; then \
-		$(COMPOSE) -f $(PLATFORM_COMPOSE) stop $(SERVICE); \
-		$(COMPOSE) -f $(PLATFORM_COMPOSE) rm -f $(SERVICE); \
+		$(COMPOSE) $(COMPOSE_ARGS) stop $(SERVICE); \
+		$(COMPOSE) $(COMPOSE_ARGS) rm -f $(SERVICE); \
 	else \
-		$(COMPOSE) -f $(PLATFORM_COMPOSE) down --remove-orphans; \
+		$(COMPOSE) $(COMPOSE_ARGS) down --remove-orphans; \
 	fi
 
 status:
 	@if [ -n "$(SERVICE)" ]; then \
-		$(COMPOSE) -f $(PLATFORM_COMPOSE) ps $(SERVICE); \
+		$(COMPOSE) $(COMPOSE_ARGS) ps $(SERVICE); \
 	else \
-		$(COMPOSE) -f $(PLATFORM_COMPOSE) ps; \
+		$(COMPOSE) $(COMPOSE_ARGS) ps; \
 	fi
 
 clean:
-	$(COMPOSE) -f $(PLATFORM_COMPOSE) down -v --remove-orphans
+	$(COMPOSE) $(COMPOSE_ARGS) down -v --remove-orphans
 
 reset: clean up status
 

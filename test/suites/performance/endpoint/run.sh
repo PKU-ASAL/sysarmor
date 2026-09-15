@@ -995,7 +995,7 @@ for policy in $POLICIES_RAW; do
   "recorder_run_id": "$rec_run_id",
   "policy_profile": "$name",
   "policy_file": "$policy",
-  "baseline_policy_file": "deployments/agent/policy.json",
+  "baseline_policy_file": "release/endpoint/policy.json",
   "workload": "$case_workload",
   "scenario": "$case_scenario",
   "activity_mode": "$ACTIVITY_MODE",

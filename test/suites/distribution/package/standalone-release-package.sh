@@ -13,7 +13,7 @@ make_fake_executable() {
 }
 
 mkdir -p "$WORK/bin"
-(cd "$REPO" && go build -o "$WORK/bin/sysarmor-agent" ./apps/agent/cmd/sysarmor-agent)
+(cd "$REPO" && go build -o "$WORK/bin/sysarmor-agent" ./apps/endpoint/cmd/sysarmor-agent)
 make_fake_executable "$WORK/bin/sysarmorctl"
 make_fake_executable "$WORK/tetragon/tetragon-v1.7.0/bin/tetragon"
 make_fake_executable "$WORK/tetragon/tetragon-v1.7.0/bin/tetra"
@@ -22,7 +22,7 @@ openssl genrsa -out "$WORK/signing-key.pem" 2048 >/dev/null 2>&1
 openssl genpkey -algorithm ED25519 -out "$WORK/content-signing-key.pem" >/dev/null 2>&1
 
 if SYSARMOR_TETRAGON_SHA256="$(sha256sum "$WORK/tetragon.tar.gz" | awk '{print $1}')" \
-  "$REPO/deployments/agent/package-agent.sh" \
+  "$REPO/release/endpoint/package-agent.sh" \
   --version missing-content-key \
   --output "$WORK/missing-content-key.tar.gz" \
   --agent-bin "$WORK/bin/sysarmor-agent" \
@@ -35,7 +35,7 @@ fi
 
 archive="$WORK/sysarmor-agent-linux-amd64-test.tar.gz"
 SYSARMOR_TETRAGON_SHA256="$(sha256sum "$WORK/tetragon.tar.gz" | awk '{print $1}')" \
-  "$REPO/deployments/agent/package-agent.sh" \
+  "$REPO/release/endpoint/package-agent.sh" \
   --version test \
   --output "$archive" \
   --agent-bin "$WORK/bin/sysarmor-agent" \
@@ -221,7 +221,7 @@ fi
 echo "[standalone-release-package] linux-container profile ok"
 
 thin_archive="$WORK/sysarmor-agent-linux-amd64-thin.tar.gz"
-"$REPO/deployments/agent/package-agent.sh" \
+"$REPO/release/endpoint/package-agent.sh" \
   --version test-thin \
   --output "$thin_archive" \
   --agent-bin "$WORK/bin/sysarmor-agent" \

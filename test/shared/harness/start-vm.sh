@@ -13,6 +13,7 @@ PLATFORM_SOURCE_BUNDLE="$VM_DEPLOY_DIR/platform.tar"
 PLATFORM_IMAGE_BUNDLE="$PLATFORM_IMAGES_DIR/vm-images.tar"
 PLATFORM_IMAGE_MANIFEST="$PLATFORM_IMAGES_DIR/images.manifest"
 BUILD_BINARIES="${SYSARMOR_VM_BUILD_BINARIES:-1}"
+VM_COMPOSE_ENV_FILE="$PKI_DIR/compose.env"
 VM_SSH_TIMEOUT_SECONDS="${SYSARMOR_VM_SSH_TIMEOUT_SECONDS:-20}"
 VM_UPLOAD_TIMEOUT_SECONDS="${SYSARMOR_VM_UPLOAD_TIMEOUT_SECONDS:-900}"
 VM_REMOTE_SETUP_TIMEOUT_SECONDS="${SYSARMOR_VM_REMOTE_SETUP_TIMEOUT_SECONDS:-900}"
@@ -55,6 +56,11 @@ else
   echo ">>> 复用已构建 SysArmor binaries"
 fi
 
+if [[ "$ENV_NAME" == "vm-topology" ]]; then
+  bash "$HERE/vm-env.sh" "$VM_COMPOSE_ENV_FILE"
+  docker compose --env-file "$VM_COMPOSE_ENV_FILE" -f "$REPO/deploy/compose/platform.yaml" config --quiet
+fi
+
 cd "$ROOT/environments/$ENV_NAME"
 vagrant up
 
@@ -81,6 +87,8 @@ if [[ "$ENV_NAME" == "vm-topology" ]]; then
     --exclude '.agents/' \
     --exclude '.codex/' \
     --exclude '.git/' \
+    --exclude 'deploy/.env' \
+    --exclude 'deploy/security/**/runtime/' \
     --exclude '.vagrant/' \
     --exclude '.cache/' \
     --exclude '.run/' \
@@ -103,21 +111,22 @@ if [[ "$ENV_NAME" == "vm-topology" ]]; then
     exit 1
   fi
   mkdir -p \
-    "$PLATFORM_UPLOAD_DIR/deployments/vm-build/manager" \
-    "$PLATFORM_UPLOAD_DIR/deployments/vm-build/gateway" \
-    "$PLATFORM_UPLOAD_DIR/deployments/vm-build"
-  install -m 0755 "$REPO/dist/bin/sysarmor-manager" "$PLATFORM_UPLOAD_DIR/deployments/vm-build/manager/sysarmor-manager"
-  install -m 0755 "$REPO/dist/bin/sysarmor-gateway" "$PLATFORM_UPLOAD_DIR/deployments/vm-build/gateway/sysarmor-gateway"
-  mkdir -p "$PLATFORM_UPLOAD_DIR/deployments/pki/agent-plane-mtls/runtime"
-  rsync -a --delete "$PKI_DIR/" "$PLATFORM_UPLOAD_DIR/deployments/pki/agent-plane-mtls/runtime/"
+    "$PLATFORM_UPLOAD_DIR/deploy/images/vm/manager" \
+    "$PLATFORM_UPLOAD_DIR/deploy/images/vm/gateway" \
+    "$PLATFORM_UPLOAD_DIR/deploy/images/vm"
+  install -m 0755 "$REPO/dist/bin/sysarmor-manager" "$PLATFORM_UPLOAD_DIR/deploy/images/vm/manager/sysarmor-manager"
+  install -m 0755 "$REPO/dist/bin/sysarmor-gateway" "$PLATFORM_UPLOAD_DIR/deploy/images/vm/gateway/sysarmor-gateway"
+  mkdir -p "$PLATFORM_UPLOAD_DIR/deploy/security/agent-plane-mtls/runtime"
+  rsync -a --delete "$PKI_DIR/" "$PLATFORM_UPLOAD_DIR/deploy/security/agent-plane-mtls/runtime/"
+  install -m 0600 "$VM_COMPOSE_ENV_FILE" "$PLATFORM_UPLOAD_DIR/deploy/.env"
   tar -C "$PLATFORM_UPLOAD_DIR" -cf "$PLATFORM_SOURCE_BUNDLE" .
   required_images=(ubuntu:24.04 redis:7-alpine apache/kafka:latest opensearchproject/opensearch:2.14.0 nginx:alpine node:24-alpine rustfs/rustfs:1.0.0-alpha.84 flink:1.20.2-scala_2.12-java17 python:3.12-alpine)
   for image in "${required_images[@]}"; do
     ensure_image "$image"
   done
-  docker compose -f "$REPO/deployments/compose.platform.yaml" build \
+  docker compose --env-file "$VM_COMPOSE_ENV_FILE" -f "$REPO/deploy/compose/platform.yaml" build \
     postgres kafka redis opensearch manager manager-ui gateway
-  docker build --network=host -t sysarmor-flink:1.20.2 -f "$REPO/deployments/streaming/Dockerfile" "$REPO"
+  docker build --network=host -t sysarmor-flink:1.20.2 -f "$REPO/deploy/images/streaming/Dockerfile" "$REPO"
   required_images+=(
     sysarmor-flink:1.20.2
     sysarmor-postgres:latest
@@ -189,8 +198,8 @@ if docker compose version >/dev/null 2>&1; then
 else
   COMPOSE='docker-compose'
 fi
-sudo \$COMPOSE -f deployments/compose.platform.yaml -f deployments/compose.vm-topology.yaml down -v --remove-orphans >/tmp/sysarmor-compose-down.log 2>&1 || true
-sudo \$COMPOSE -f deployments/compose.platform.yaml -f deployments/compose.vm-topology.yaml up -d --no-build >/tmp/sysarmor-compose-up.log 2>&1
+sudo \$COMPOSE --env-file deploy/.env -f deploy/compose/platform.yaml -f deploy/compose/vm-topology.yaml down -v --remove-orphans >/tmp/sysarmor-compose-down.log 2>&1 || true
+sudo \$COMPOSE --env-file deploy/.env -f deploy/compose/platform.yaml -f deploy/compose/vm-topology.yaml up -d --no-build >/tmp/sysarmor-compose-up.log 2>&1
 " >/dev/null
   echo "[start-vm] waiting for manager/gateway health (timeout=120s)"
   ready=0
@@ -205,7 +214,7 @@ sudo \$COMPOSE -f deployments/compose.platform.yaml -f deployments/compose.vm-to
     echo "[start-vm][ERROR] manager/gateway health did not become ready" >&2
     vm_ssh mgr -c "cat /tmp/sysarmor-docker-load.log 2>/dev/null || true" >&2 2>/dev/null || true
     vm_ssh mgr -c "cat /tmp/sysarmor-compose-up.log 2>/dev/null || true" >&2 2>/dev/null || true
-    vm_ssh mgr -c "cd /opt/sysarmor/platform && if docker compose version >/dev/null 2>&1; then sudo docker compose -f deployments/compose.platform.yaml -f deployments/compose.vm-topology.yaml ps; else sudo docker-compose -f deployments/compose.platform.yaml -f deployments/compose.vm-topology.yaml ps; fi || true" >&2 2>/dev/null || true
+    vm_ssh mgr -c "cd /opt/sysarmor/platform && if docker compose version >/dev/null 2>&1; then sudo docker compose --env-file deploy/.env -f deploy/compose/platform.yaml -f deploy/compose/vm-topology.yaml ps; else sudo docker-compose --env-file deploy/.env -f deploy/compose/platform.yaml -f deploy/compose/vm-topology.yaml ps; fi || true" >&2 2>/dev/null || true
     vm_ssh mgr -c "sudo docker logs sysarmor-manager --tail 120 2>/dev/null || true" >&2 2>/dev/null || true
     vm_ssh mgr -c "sudo docker logs sysarmor-gateway --tail 120 2>/dev/null || true" >&2 2>/dev/null || true
     exit 1
