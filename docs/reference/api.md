@@ -116,6 +116,32 @@ Manager 默认监听容器端口 `9443`，本地 Compose 映射为 `19443`。除
 
 `HealthResponse.detection.learning.profiles` 同时报告 ProcessProfile 生命周期和 Learning 语义调度累计计数。调度字段为 `profile_observations`、`feature_updates`、`learning_score_calls`、`lifecycle_only_observations` 和 `suppressed_checkpoints`；它们分别表示进入 Learning 观察的 Event、产生新模型特征的观察、实际模型评分、仅改变进程生命周期的观察，以及因没有新评分状态而被抑制的检查点。字段号固定为 14–18，零值表示当前进程生命周期内尚未发生，不表示指标不可用。
 
+## 数据流 Topic 与索引
+
+端云链路中的中间结果通过 Kafka Topic 与 OpenSearch 索引暴露。Topic 名称可用 `SYSARMOR_KAFKA_*_TOPIC` 环境变量覆盖，默认值与内容如下：
+
+| 阶段 | 默认 Kafka Topic | 内容 |
+|---|---|---|
+| 接入 | `sysarmor.data.telemetry.endpoint.batch.ingress.v1` | Gateway 写入的原始 `DataBatch` |
+| 标准化 | `sysarmor.data.telemetry.record.normalized.v1` | Normalize Job 输出的规范化记录 |
+| 策略 | `sysarmor.control.policy.endpoint.published.v1` | Manager outbox 发布的 compacted 策略快照 |
+| 分析产物 | `sysarmor.data.detection.artifact.analyzed.v1` | Detection Job 输出的 Cloud Signal / Incident artifact |
+| 投影 | `sysarmor.data.projection.document.projected.v1` | Projection Job 待写入 OpenSearch 的文档 |
+| 迟到 | `sysarmor.data.detection.record.late.v1` | 超出实时窗口的迟到事实 |
+| 拒绝 | `sysarmor.data.pipeline.failure.rejected.v1` | 永久非法输入的 DLQ |
+| 指标 | `sysarmor.data.detection.metrics.v1` | 逐 Detector 耗时与状态指标 |
+
+OpenSearch 按类型使用版本化物理索引，并通过 read/write alias 提供滚动切换：
+
+| 类型 | 物理索引 | Alias |
+|---|---|---|
+| Event | `sysarmor-events-v<n>` | `sysarmor-events-read` / `sysarmor-events-write` |
+| Signal | `sysarmor-signals-v<n>` | `sysarmor-signals-read` / `sysarmor-signals-write` |
+| Incident | `sysarmor-incidents-v<n>` | `sysarmor-incidents-read` / `sysarmor-incidents-write` |
+| Evidence | `sysarmor-evidence-v<n>` | `sysarmor-evidence-read` / `sysarmor-evidence-write` |
+
+Topic 与索引均属内部数据接口，字段以 `packages/contracts/proto/` 的 protobuf 为准，版本演进规则见下文；不要依赖物理索引名或 Topic 名作为稳定外部契约，稳定入口是 Manager 查询 API 与本地 `sysarmorctl`。
+
 ## Protobuf 包
 
 | 包 | 主要契约 |

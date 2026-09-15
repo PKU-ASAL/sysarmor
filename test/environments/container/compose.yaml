@@ -50,6 +50,7 @@ services:
       - "${SYSARMOR_TEST_MANAGER_PORT:-29443}:9443"
     environment:
       SYSARMOR_POSTGRES_DSN: postgres://sysarmor:sysarmor@postgres:5432/sysarmor?sslmode=disable
+      SYSARMOR_KAFKA_BROKERS: kafka:9092
       SYSARMOR_OPENSEARCH_URL: http://10.66.0.23:9200
       SYSARMOR_OPENSEARCH_USERNAME: admin
       SYSARMOR_OPENSEARCH_PASSWORD: admin
