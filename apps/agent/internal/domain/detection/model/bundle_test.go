@@ -5,13 +5,13 @@ import (
 	"testing"
 )
 
-func TestValidateBundleAcceptsFeatureSchemaV2(t *testing.T) {
+func TestValidateBundleAcceptsFeatureSchemaV3(t *testing.T) {
 	if err := validateBundle(validTestBundleV2()); err != nil {
 		t.Fatalf("validateBundle() error = %v", err)
 	}
 }
 
-func TestValidateBundleRejectsInvalidFeatureSchemaV2(t *testing.T) {
+func TestValidateBundleRejectsInvalidFeatureSchemaV3(t *testing.T) {
 	tests := []struct {
 		name   string
 		mutate func(*Bundle)
@@ -41,7 +41,7 @@ func TestValidateBundleRejectsInvalidFeatureSchemaV2(t *testing.T) {
 func validTestBundleV2() Bundle {
 	return Bundle{
 		ModelRef: "model:profile-v2", ModelVersion: "2", ModelDigest: "sha256:test",
-		FeatureSchema: FeatureSchemaV2, PreprocessorVersion: "process-profile-v1", Threshold: 1,
+		FeatureSchema: FeatureSchemaV3, PreprocessorVersion: "process-profile-v1", Threshold: 1,
 		Embedding: Embedding{
 			Dimension: 2, MinN: 3, MaxN: 4, BucketCount: 4,
 			Tokens:   []TokenVector{{Token: "bash", Vector: []float32{1, 0}}, {Token: "curl", Vector: []float32{0, 1}}},
@@ -52,13 +52,14 @@ func validTestBundleV2() Bundle {
 			Files:    []WeightedValue{{Value: "/etc/hosts", Weight: 1}},
 			Networks: []WeightedValue{{Value: "10.0.0.1", Weight: 1}},
 		},
+		Novelty: Novelty{Scale: 1},
 		VAE: VAE{
-			InputDimension: 2, HiddenDimension: 2, LatentDimension: 1,
-			EncoderWeights: []float32{1, 0, 0, 1}, EncoderBias: []float32{0, 0},
+			InputDimension: 3, HiddenDimension: 2, LatentDimension: 1,
+			EncoderWeights: []float32{1, 0, 0, 0, 1, 0}, EncoderBias: []float32{0, 0},
 			MeanWeights: []float32{0.5, 0.5}, MeanBias: []float32{0},
 			LogVarWeights: []float32{0, 0}, LogVarBias: []float32{0},
 			DecoderWeights: []float32{1, 1}, DecoderBias: []float32{0, 0},
-			OutputWeights: []float32{1, 0, 0, 1}, OutputBias: []float32{0, 0},
+			OutputWeights: []float32{1, 0, 0, 1, 0, 0}, OutputBias: []float32{0, 0, 0},
 		},
 		Stability: Stability{
 			Default:   1,

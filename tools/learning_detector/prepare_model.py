@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Train and calibrate a deterministic FeatureSchemaV2 model bundle."""
+"""Train and calibrate a deterministic FeatureSchemaV3 model bundle."""
 
 from __future__ import annotations
 
@@ -57,7 +57,7 @@ def validate_pair(training: Path, calibration: Path) -> dict[str, Any]:
 
 
 def prepare(training: Path, calibration: Path, output: Path, target_rate: float = 0.005,
-            config: TrainingConfig | None = None) -> dict[str, Any]:
+            novelty_scale: float | None = None, config: TrainingConfig | None = None) -> dict[str, Any]:
     metadata = validate_pair(training, calibration)
     minimum_profiles = minimum_calibration_profiles(target_rate)
     calibration_profiles = metadata["calibration"]["profiles"]
@@ -66,8 +66,13 @@ def prepare(training: Path, calibration: Path, output: Path, target_rate: float 
             f"calibration requires at least {minimum_profiles} profiles for target rate {target_rate}"
         )
     config = config or TrainingConfig(target_rate=target_rate)
+    overrides = {}
     if config.target_rate != target_rate:
-        config = TrainingConfig(**{**config.__dict__, "target_rate": target_rate})
+        overrides["target_rate"] = target_rate
+    if novelty_scale is not None and config.novelty_scale != novelty_scale:
+        overrides["novelty_scale"] = novelty_scale
+    if overrides:
+        config = TrainingConfig(**{**config.__dict__, **overrides})
     training_profiles = read_profiles(training)
     calibration_values = read_profiles(calibration)
     bundle = train_bundle(training_profiles, calibration_values, config)
@@ -111,8 +116,11 @@ def main() -> None:
     parser.add_argument("--calibration", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--target-rate", type=float, default=0.005)
+    parser.add_argument("--novelty-scale", type=float, default=None,
+                        help="novelty 维缩放因子；省略用默认 3.0，传 0 关闭 novelty")
     args = parser.parse_args()
-    print(json.dumps(prepare(args.training, args.calibration, args.output, args.target_rate), sort_keys=True))
+    print(json.dumps(prepare(args.training, args.calibration, args.output,
+                             args.target_rate, args.novelty_scale), sort_keys=True))
 
 
 if __name__ == "__main__":

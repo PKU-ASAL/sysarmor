@@ -4,13 +4,14 @@ import "math"
 
 type compiledEmbedding struct {
 	dimension, minN, maxN, bucketCount int
+	noveltyScale                       float32
 	tokens                             map[string][]float32
 	subwords                           map[uint32][]float32
 }
 
-func compileEmbedding(embedding Embedding) compiledEmbedding {
+func compileEmbedding(embedding Embedding, noveltyScale float32) compiledEmbedding {
 	compiled := compiledEmbedding{
-		dimension: embedding.Dimension, minN: embedding.MinN, maxN: embedding.MaxN, bucketCount: embedding.BucketCount,
+		dimension: embedding.Dimension, minN: embedding.MinN, maxN: embedding.MaxN, bucketCount: embedding.BucketCount, noveltyScale: noveltyScale,
 		tokens: make(map[string][]float32, len(embedding.Tokens)), subwords: make(map[uint32][]float32, len(embedding.Subwords)),
 	}
 	for _, token := range embedding.Tokens {
@@ -24,13 +25,19 @@ func compileEmbedding(embedding Embedding) compiledEmbedding {
 
 func processVector(features []featureSentence, embedding compiledEmbedding) []float32 {
 	result := make([]float32, embedding.dimension)
+	novelty := 0
 	for _, feature := range features {
+		for _, token := range feature.tokens {
+			if _, ok := embedding.tokens[token]; !ok {
+				novelty++
+			}
+		}
 		vector := sentenceVector(feature.tokens, embedding)
 		for index, value := range vector {
 			result[index] += value * feature.weight
 		}
 	}
-	return result
+	return append(result, float32(novelty)*embedding.noveltyScale)
 }
 
 func sentenceVector(tokens []string, embedding compiledEmbedding) []float32 {

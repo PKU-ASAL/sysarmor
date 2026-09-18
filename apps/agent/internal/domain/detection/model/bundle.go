@@ -5,16 +5,21 @@ import (
 	"strings"
 )
 
-const FeatureSchemaV2 = "FeatureSchemaV2"
+const FeatureSchemaV3 = "FeatureSchemaV3"
 
 type Bundle struct {
 	ModelRef, ModelVersion, ModelDigest string
 	FeatureSchema, PreprocessorVersion  string
 	Embedding                           Embedding
 	Rarity                              Rarity
+	Novelty                             Novelty
 	VAE                                 VAE
 	Stability                           Stability
 	Threshold                           float32
+}
+
+type Novelty struct {
+	Scale float32
 }
 
 type TokenVector struct {
@@ -61,7 +66,7 @@ func validateBundle(bundle Bundle) error {
 	if strings.TrimSpace(bundle.ModelRef) == "" || strings.TrimSpace(bundle.ModelVersion) == "" || strings.TrimSpace(bundle.ModelDigest) == "" {
 		return fmt.Errorf("model provenance is required")
 	}
-	if bundle.FeatureSchema != FeatureSchemaV2 || strings.TrimSpace(bundle.PreprocessorVersion) == "" {
+	if bundle.FeatureSchema != FeatureSchemaV3 || strings.TrimSpace(bundle.PreprocessorVersion) == "" {
 		return fmt.Errorf("unsupported model bundle schema")
 	}
 	if err := validateEmbedding(bundle.Embedding); err != nil {
@@ -70,7 +75,10 @@ func validateBundle(bundle Bundle) error {
 	if err := validateRarity(bundle.Rarity); err != nil {
 		return err
 	}
-	if err := validateVAE(bundle.VAE, bundle.Embedding.Dimension); err != nil {
+	if bundle.Novelty.Scale < 0 || !finite(bundle.Novelty.Scale) {
+		return fmt.Errorf("novelty scale must be finite and non-negative")
+	}
+	if err := validateVAE(bundle.VAE, bundle.Embedding.Dimension+1); err != nil {
 		return err
 	}
 	if bundle.Stability.Default <= 0 || !finite(bundle.Stability.Default) {

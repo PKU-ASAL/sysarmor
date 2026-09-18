@@ -201,7 +201,7 @@ func modelSignal() *signalv1.Signal {
 	return &signalv1.Signal{
 		Id: "model-a", Name: "model_anomaly", Where: signalv1.SignalWhere_SIGNAL_WHERE_ENDPOINT,
 		Stage: signalv1.SignalStage_SIGNAL_STAGE_CANDIDATE, DetectorKind: signalv1.DetectorKind_DETECTOR_KIND_MODEL,
-		ModelRef: "model:profile-v2", ModelVersion: "2", ModelDigest: "sha256:" + strings.Repeat("a", 64), FeatureSchema: "FeatureSchemaV2",
+		ModelRef: "model:profile-v2", ModelVersion: "2", ModelDigest: "sha256:" + strings.Repeat("a", 64), FeatureSchema: "FeatureSchemaV3",
 		LocalRarity: 4, EventRefs: []string{"event-a"}, Mode: "shadow",
 	}
 }

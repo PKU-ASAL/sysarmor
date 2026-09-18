@@ -1,4 +1,4 @@
-"""Deterministic FeatureSchemaV2 inference matching the Go Agent."""
+"""Deterministic FeatureSchemaV3 inference matching the Go Agent."""
 
 from __future__ import annotations
 
@@ -16,6 +16,9 @@ def natural_tokens(value: str) -> list[str]:
 
 def profile_vector(profile: dict[str, Any], bundle: dict[str, Any]) -> list[float]:
     rarity = bundle["rarity"]
+    embedding = bundle["embedding"]
+    novelty_scale = float(bundle.get("novelty", {}).get("scale", 0.0))
+    known = {item["token"] for item in embedding["tokens"]}
     resources: list[tuple[list[str], float]] = []
     for path in profile.get("files", []):
         resources.append((natural_tokens(path), lookup_weight(path, rarity["files"], rarity["default_file"])))
@@ -26,10 +29,13 @@ def profile_vector(profile: dict[str, Any], bundle: dict[str, Any]) -> list[floa
         command_weight = float32(float32_sum(weight for _, weight in resources) / len(resources))
     command = " ".join([profile.get("binary", ""), *profile.get("argv", [])])
     features = [(natural_tokens(command), command_weight), *resources]
-    result = [0.0] * bundle["embedding"]["dimension"]
+    result = [0.0] * embedding["dimension"]
+    novelty_count = 0
     for tokens, weight in features:
-        vector = sentence_vector(tokens, bundle["embedding"])
+        novelty_count += sum(1 for token in tokens if token not in known)
+        vector = sentence_vector(tokens, embedding)
         result = [float32(current + float32(value * weight)) for current, value in zip(result, vector)]
+    result.append(float32(novelty_count * novelty_scale))
     return result
 
 

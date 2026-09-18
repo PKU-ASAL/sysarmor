@@ -26,7 +26,7 @@ func TestEndpointRuntimeIncludesLearningCandidateInDataBatch(t *testing.T) {
 	learning := &learningDetectorStub{signal: &domaindetection.Signal{
 		ID: "model-signal-a", Name: "model_anomaly", Where: domaindetection.SignalWhereEndpoint,
 		Stage: domaindetection.SignalStageCandidate, DetectorKind: domaindetection.DetectorKindModel,
-		ModelRef: "model:profile-v2", ModelVersion: "2", ModelDigest: "sha256:test", FeatureSchema: "FeatureSchemaV2",
+		ModelRef: "model:profile-v2", ModelVersion: "2", ModelDigest: "sha256:test", FeatureSchema: "FeatureSchemaV3",
 	}}
 	runner.policyState.setEndpointPolicy(policymodel.EndpointPolicy{Detection: policymodel.DetectionPolicy{
 		LearningModel: &policymodel.LearningModelRef{Ref: "model:profile-v2", Version: "2", Digest: "sha256:test"},
@@ -50,7 +50,7 @@ func TestEndpointRuntimeIncludesLearningCandidateInDataBatch(t *testing.T) {
 	if signal.GetStage() != signalv1.SignalStage_SIGNAL_STAGE_CANDIDATE || signal.GetDetectorKind() != signalv1.DetectorKind_DETECTOR_KIND_MODEL {
 		t.Fatalf("signal classification = %+v", signal)
 	}
-	if signal.GetModelRef() != "model:profile-v2" || signal.GetFeatureSchema() != "FeatureSchemaV2" {
+	if signal.GetModelRef() != "model:profile-v2" || signal.GetFeatureSchema() != "FeatureSchemaV3" {
 		t.Fatalf("signal provenance = %+v", signal)
 	}
 	if learning.profile.StableID == "" || learning.profile.Revision != 1 {
@@ -70,7 +70,7 @@ func TestEndpointRuntimeRejectsCandidateWithMismatchedTriggerSubject(t *testing.
 	learning := &learningDetectorStub{subjectOverride: "different-process", signal: &domaindetection.Signal{
 		Name: "model_anomaly", Where: domaindetection.SignalWhereEndpoint, Stage: domaindetection.SignalStageCandidate,
 		DetectorKind: domaindetection.DetectorKindModel, ModelRef: "model:profile-v2", ModelVersion: "2",
-		ModelDigest: "sha256:test", FeatureSchema: "FeatureSchemaV2",
+		ModelDigest: "sha256:test", FeatureSchema: "FeatureSchemaV3",
 	}}
 	runtime := NewEndpointRuntime(
 		&runner.policyState,
@@ -156,7 +156,7 @@ func TestEndpointRuntimeReplaysCollectedModelBundle(t *testing.T) {
 	if signal.GetDetectorKind() != signalv1.DetectorKind_DETECTOR_KIND_MODEL || signal.GetStage() != signalv1.SignalStage_SIGNAL_STAGE_CANDIDATE {
 		t.Fatalf("signal classification = %+v", signal)
 	}
-	if signal.GetModelRef() != "model:process-profile-v2" || signal.GetModelVersion() != "2" || signal.GetModelDigest() == "" || signal.GetFeatureSchema() != "FeatureSchemaV2" {
+	if signal.GetModelRef() != "model:process-profile-v2" || signal.GetModelVersion() != "2" || signal.GetModelDigest() == "" || signal.GetFeatureSchema() != "FeatureSchemaV3" {
 		t.Fatalf("signal provenance = %+v", signal)
 	}
 	if len(signal.GetEventRefs()) != 2 || signal.GetEventRefs()[1] != batch.GetEvents()[0].GetEvent().GetId() {

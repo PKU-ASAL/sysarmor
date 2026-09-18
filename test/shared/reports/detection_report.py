@@ -207,7 +207,8 @@ def signal_name(signal):
 
 def signal_stage(signal):
     value = str(signal.get("stage") or "").upper()
-    return value.removeprefix("SIGNAL_STAGE_").lower()
+    prefix = "SIGNAL_STAGE_"
+    return (value[len(prefix):] if value.startswith(prefix) else value).lower()
 
 
 def signal_where(signal):

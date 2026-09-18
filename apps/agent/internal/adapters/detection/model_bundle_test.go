@@ -325,20 +325,21 @@ func repositoryRoot(t testing.TB) string {
 
 func validModelDocument() modelBundleDocument {
 	document := modelBundleDocument{
-		ModelRef: "model:profile-v2", ModelVersion: "2", FeatureSchema: domainmodel.FeatureSchemaV2,
+		ModelRef: "model:profile-v2", ModelVersion: "2", FeatureSchema: domainmodel.FeatureSchemaV3,
 		PreprocessorVersion: "process-profile-v1", Threshold: 1,
 		Embedding: embeddingDocument{
 			Dimension: 2, MinN: 3, MaxN: 4, BucketCount: 4,
 			Tokens: []tokenVectorDocument{{Token: "cmd:bash", Vector: []float64{10, 0}}},
 		},
 		Rarity: rarityDocument{DefaultFile: 2, DefaultNetwork: 2},
+		Novelty: noveltyDocument{Scale: 1},
 		VAE: vaeDocument{
-			InputDimension: 2, HiddenDimension: 2, LatentDimension: 1,
-			EncoderWeights: []float64{0, 0, 0, 0}, EncoderBias: []float64{0, 0},
+			InputDimension: 3, HiddenDimension: 2, LatentDimension: 1,
+			EncoderWeights: []float64{0, 0, 0, 0, 0, 0}, EncoderBias: []float64{0, 0},
 			MeanWeights: []float64{0, 0}, MeanBias: []float64{0},
 			LogVarWeights: []float64{0, 0}, LogVarBias: []float64{0},
 			DecoderWeights: []float64{0, 0}, DecoderBias: []float64{0, 0},
-			OutputWeights: []float64{0, 0, 0, 0}, OutputBias: []float64{0, 0},
+			OutputWeights: []float64{0, 0, 0, 0, 0, 0}, OutputBias: []float64{0, 0, 0},
 		},
 		Stability: stabilityDocument{Default: 1, Processes: []weightedValueDocument{{Value: "bash", Weight: 1}}},
 	}

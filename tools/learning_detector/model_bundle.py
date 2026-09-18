@@ -1,4 +1,4 @@
-"""FeatureSchemaV2 validation and cross-language canonical digests."""
+"""FeatureSchemaV3 validation and cross-language canonical digests."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import math
 import struct
 from typing import Any
 
-SCHEMA = "FeatureSchemaV2"
+SCHEMA = "FeatureSchemaV3"
 PREPROCESSOR = "process-profile-v1"
 
 
@@ -44,6 +44,7 @@ def digest_material(bundle: dict[str, Any], include_model_digest: bool) -> bytes
     rarity = bundle["rarity"]
     result += number(rarity["default_file"]) + number(rarity["default_network"])
     result += weighted_values(rarity["files"]) + weighted_values(rarity["networks"])
+    result += number(bundle["novelty"]["scale"])
     vae = bundle["vae"]
     result += uint32(vae["input_dimension"]) + uint32(vae["hidden_dimension"]) + uint32(vae["latent_dimension"])
     for name in ("encoder_weights", "encoder_bias", "mean_weights", "mean_bias", "logvar_weights",
@@ -55,16 +56,19 @@ def digest_material(bundle: dict[str, Any], include_model_digest: bool) -> bytes
 
 def validate_bundle(bundle: dict[str, Any]) -> None:
     required = {"model_ref", "model_version", "model_digest", "feature_schema", "preprocessor_version",
-                "embedding", "rarity", "vae", "stability", "threshold", "payload_digest"}
+                "embedding", "rarity", "novelty", "vae", "stability", "threshold", "payload_digest"}
     if not required.issubset(bundle):
         raise ValueError("model bundle fields are required")
     if bundle["feature_schema"] != SCHEMA or bundle["preprocessor_version"] != PREPROCESSOR:
         raise ValueError("unsupported model bundle schema")
     embedding, vae = bundle["embedding"], bundle["vae"]
     dimension = embedding["dimension"]
-    if dimension <= 0 or vae["input_dimension"] != dimension:
+    if dimension <= 0 or vae["input_dimension"] != dimension + 1:
         raise ValueError("model dimensions are invalid")
-    numeric = [bundle["threshold"], bundle["rarity"]["default_file"], bundle["rarity"]["default_network"], bundle["stability"]["default"]]
+    novelty_scale = bundle["novelty"]["scale"]
+    if not isinstance(novelty_scale, (int, float)) or not math.isfinite(novelty_scale) or novelty_scale < 0:
+        raise ValueError("novelty scale must be finite and non-negative")
+    numeric = [bundle["threshold"], bundle["rarity"]["default_file"], bundle["rarity"]["default_network"], bundle["stability"]["default"], novelty_scale]
     for group in (embedding["tokens"], embedding["subwords"]):
         for item in group:
             if len(item["vector"]) != dimension:

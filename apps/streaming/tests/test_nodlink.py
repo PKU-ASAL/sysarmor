@@ -140,7 +140,7 @@ class NodlinkDetectorTest(unittest.TestCase):
         signal.model_ref = "model:process-profile-v2"
         signal.model_version = "2"
         signal.model_digest = "sha256:test"
-        signal.feature_schema = "FeatureSchemaV2"
+        signal.feature_schema = "FeatureSchemaV3"
         signal.event_refs.append("exec-curl")
 
         terminals, rejected = terminals_from_signals((signal,))
@@ -363,7 +363,7 @@ def model_signal(process_id, event_id):
     signal.model_ref = "model:process-profile-v2"
     signal.model_version = "2"
     signal.model_digest = "sha256:test"
-    signal.feature_schema = "FeatureSchemaV2"
+    signal.feature_schema = "FeatureSchemaV3"
     signal.event_refs.append(event_id)
     signal.local_rarity = 1
     signal.labels["benchmark_run"] = "run-a"

@@ -35,7 +35,7 @@ func TestDigestSignalsIncludesStageAndDetectorKind(t *testing.T) {
 func TestDigestSignalsIncludesModelProvenance(t *testing.T) {
 	base := domaintelemetry.Signal{
 		Name: "model_anomaly", Stage: domaintelemetry.SignalStageCandidate, DetectorKind: domaintelemetry.DetectorKindModel,
-		ModelRef: "model:profile-v2", ModelVersion: "2", ModelDigest: "sha256:a", FeatureSchema: "FeatureSchemaV2",
+		ModelRef: "model:profile-v2", ModelVersion: "2", ModelDigest: "sha256:a", FeatureSchema: "FeatureSchemaV3",
 	}
 	changed := base
 	changed.ModelVersion = "3"

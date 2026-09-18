@@ -72,6 +72,10 @@ type stabilityDocument struct {
 	Processes []weightedValueDocument `json:"processes"`
 }
 
+type noveltyDocument struct {
+	Scale float64 `json:"scale"`
+}
+
 type modelBundleDocument struct {
 	ModelRef            string            `json:"model_ref"`
 	ModelVersion        string            `json:"model_version"`
@@ -80,6 +84,7 @@ type modelBundleDocument struct {
 	PreprocessorVersion string            `json:"preprocessor_version"`
 	Embedding           embeddingDocument `json:"embedding"`
 	Rarity              rarityDocument    `json:"rarity"`
+	Novelty             noveltyDocument   `json:"novelty"`
 	VAE                 vaeDocument       `json:"vae"`
 	Stability           stabilityDocument `json:"stability"`
 	Threshold           float64           `json:"threshold"`
@@ -266,6 +271,7 @@ func (document modelBundleDocument) bundle() domainmodel.Bundle {
 			DefaultFile: float32(document.Rarity.DefaultFile), DefaultNetwork: float32(document.Rarity.DefaultNetwork),
 			Files: weightedValues(document.Rarity.Files), Networks: weightedValues(document.Rarity.Networks),
 		},
+		Novelty: domainmodel.Novelty{Scale: float32(document.Novelty.Scale)},
 		VAE: domainmodel.VAE{
 			InputDimension: document.VAE.InputDimension, HiddenDimension: document.VAE.HiddenDimension, LatentDimension: document.VAE.LatentDimension,
 			EncoderWeights: floats32(document.VAE.EncoderWeights), EncoderBias: floats32(document.VAE.EncoderBias),
@@ -369,6 +375,7 @@ func digestMaterial(document modelBundleDocument, includeModelDigest bool) []byt
 	}
 	material = appendEmbedding(material, document.Embedding)
 	material = appendRarity(material, document.Rarity)
+	material = appendFloat32(material, float32(document.Novelty.Scale))
 	material = appendVAE(material, document.VAE)
 	material = appendFloat32(material, float32(document.Stability.Default))
 	material = appendWeightedValues(material, document.Stability.Processes)

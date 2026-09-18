@@ -33,7 +33,7 @@ func NewDetector(bundle Bundle) (*Detector, error) {
 		return nil, err
 	}
 	cloned := cloneBundle(bundle)
-	return &Detector{bundle: cloned, embedding: compileEmbedding(cloned.Embedding), emitted: make(map[string]emissionState)}, nil
+	return &Detector{bundle: cloned, embedding: compileEmbedding(cloned.Embedding, cloned.Novelty.Scale), emitted: make(map[string]emissionState)}, nil
 }
 
 func (detector *Detector) Score(profile domainprocess.Snapshot) float32 {
