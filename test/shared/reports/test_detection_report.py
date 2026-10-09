@@ -58,5 +58,18 @@ class DetectionReportWindowTest(unittest.TestCase):
         self.assertFalse(wrong_lifecycle["matched"])
 
 
+class SelectiveRetentionTruthTest(unittest.TestCase):
+    def test_full_scope_uses_local_facts_and_manager_findings(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in ('events.scope.ndjson', 'events.ndjson', 'manager.events.ndjson',
+                         'manager.signals.ndjson', 'manager.incidents.ndjson'):
+                (root / name).touch()
+            paths = detection_report.case_paths(root, root, 'full')
+            self.assertEqual(root / 'events.scope.ndjson', paths[0])
+            self.assertEqual(root / 'manager.signals.ndjson', paths[2])
+
+
 if __name__ == "__main__":
     unittest.main()

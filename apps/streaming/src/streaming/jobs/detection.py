@@ -239,6 +239,8 @@ class DetectionFunction(KeyedBroadcastProcessFunction):
             if hasattr(result, "metrics")
         )
         for result in results:
+            for gap in result.evidence_gaps:
+                yield FAILURE_TAG, gap.SerializeToString()
             if result.failure is not None:
                 if result.failure.retryable:
                     identity = record.context
