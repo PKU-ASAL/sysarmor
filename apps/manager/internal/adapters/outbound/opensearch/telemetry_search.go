@@ -19,6 +19,14 @@ func (reader *TelemetryReader) Search(ctx context.Context, tenantID tenant.ID, f
 		return nil, failure.New(failure.Internal, "telemetry searcher is required")
 	}
 	exact := searchExactFields(filter.Exact)
+	if filter.Index != domaintelemetry.IndexSignals {
+		for _, field := range []string{"id", "behavior"} {
+			if value, ok := filter.Exact[field]; ok {
+				delete(exact, field+".keyword")
+				exact[field] = value
+			}
+		}
+	}
 	exact["tenant_id"] = tenantID.String()
 	raw, err := reader.searcher.Search(ctx, SearchRequest{Index: searchIndex(filter.Index), Size: filter.Limit,
 		Offset: max(filter.Offset, 0), Query: filter.Query, Exact: exact, TimeField: filter.TimeField,

@@ -60,7 +60,7 @@ func TestAnalysisTelemetryPushesAgentWindowAndEndpointWhere(t *testing.T) {
 		t.Fatalf("requests = %+v, event error = %v, signal error = %v", searcher.requests, eventErr, signalErr)
 	}
 	events, signals := searcher.requests[0], searcher.requests[1]
-	if events.Exact["agent_id"] != "agent-a" || events.TimeField != "@timestamp" || events.TimeFrom != from.Format(time.RFC3339Nano) || events.TimeTo != to.Format(time.RFC3339Nano) {
+	if events.Exact["agent_id.keyword"] != "agent-a" || events.TimeField != "@timestamp" || events.TimeFrom != from.Format(time.RFC3339Nano) || events.TimeTo != to.Format(time.RFC3339Nano) {
 		t.Fatalf("event request = %+v", events)
 	}
 	if signals.Exact["agent_id"] != "agent-a" || signals.Exact["where"] != "SIGNAL_WHERE_ENDPOINT" || signals.TimeField != "@timestamp" || signals.TimeFrom != from.Format(time.RFC3339Nano) || signals.TimeTo != to.Format(time.RFC3339Nano) {

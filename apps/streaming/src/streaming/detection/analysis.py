@@ -27,6 +27,7 @@ class AnalysisResult:
     detector_state_updates: dict[str, int] = field(default_factory=dict)
     detector_diagnostics: tuple[dict, ...] = ()
     metrics: dict = field(default_factory=dict)
+    findings: tuple = ()
 
 
 def analyze(
@@ -83,6 +84,7 @@ def analyze(
             "input_event_count": len(events),
             "input_signal_count": len(signals),
         },
+        findings=tuple(finding for result in results for finding in result.findings),
     )
 
 

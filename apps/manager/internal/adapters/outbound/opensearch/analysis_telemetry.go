@@ -29,6 +29,8 @@ func NewAnalysisTelemetryReader(searcher PageSearcher) *AnalysisTelemetryReader 
 
 func (reader *AnalysisTelemetryReader) Events(ctx context.Context, tenantID tenant.ID, filter ports.AnalysisEventFilter) ([]domaintelemetry.Event, error) {
 	request := analysisSearchRequest(EventsReadAlias, tenantID, filter.AgentID, filter.Labels, filter.From, filter.To)
+	delete(request.Exact, "agent_id")
+	request.Exact["agent_id.keyword"] = filter.AgentID
 	return readAnalysisValues(ctx, reader, tenantID, request, func(document domaintelemetry.Document) (domaintelemetry.Event, bool, error) {
 		return decodeAnalysisEvent(document, tenantID, filter.Labels)
 	})
@@ -152,6 +154,9 @@ func analysisDocumentFields(document domaintelemetry.Document, tenantID tenant.I
 	}
 	delete(fields, "tenant_id")
 	delete(fields, "@timestamp")
+	for _, name := range []string{"projection_kind", "analysis_scope_key", "batch_id", "event_sequence", "observed_at_unix_nano"} {
+		delete(fields, name)
+	}
 	return fields, true, nil
 }
 

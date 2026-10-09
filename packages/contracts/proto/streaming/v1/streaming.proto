@@ -62,6 +62,7 @@ message AnalysisArtifact {
   oneof payload {
     sysarmor.signal.v1.Signal signal = 5;
     sysarmor.incident.v1.Incident incident = 6;
+    sysarmor.event.v1.CanonicalEvent event = 8;
   }
 }
 
