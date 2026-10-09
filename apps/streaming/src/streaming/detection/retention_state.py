@@ -100,4 +100,3 @@ def _retention_ns(policy) -> int:
     if policy is None:
         return DEFAULT_STATE_RETENTION_NS
     return policy.detection.converge.state_retention_ns or DEFAULT_STATE_RETENTION_NS
-
