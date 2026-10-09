@@ -108,8 +108,8 @@ jobs:
             printf '%s\n' "$CONTENT_SIGNING_KEY_PEM" >"$content_key"
           fi
 
-          CGO_ENABLED=0 go build -ldflags "-X main.version=$VERSION" -o dist/bin/sysarmor-agent ./cmd/sysarmor-agent
-          CGO_ENABLED=0 go build -ldflags "-X main.version=$VERSION" -o dist/bin/sysarmorctl ./cmd/sysarmorctl
+          CGO_ENABLED=0 go build -ldflags "-X main.version=$VERSION" -o dist/bin/sysarmor-agent ./apps/endpoint/cmd/sysarmor-agent
+          CGO_ENABLED=0 go build -ldflags "-X main.version=$VERSION" -o dist/bin/sysarmorctl ./apps/cli/cmd/sysarmorctl
           agent_version="$(dist/bin/sysarmor-agent version)"
           ctl_version="$(dist/bin/sysarmorctl version)"
           [[ "$agent_version" == "$VERSION" ]] || {
@@ -120,7 +120,7 @@ jobs:
             echo "sysarmorctl version mismatch: expected $VERSION, got $ctl_version" >&2
             exit 1
           }
-          deployments/agent/package-agent.sh \
+          release/endpoint/package-agent.sh \
             --version "$VERSION" \
             --output "$package" \
             --agent-bin dist/bin/sysarmor-agent \
@@ -129,7 +129,7 @@ jobs:
             --signing-key "$manifest_key" \
             --content-signing-key "$content_key" \
             --content-key-id "$CONTENT_KEY_ID"
-          deployments/packages/build-github-assets.sh \
+          release/packages/build-github-assets.sh \
             --version "$VERSION" \
             --repository "$GITHUB_REPOSITORY" \
             --package "$package" \

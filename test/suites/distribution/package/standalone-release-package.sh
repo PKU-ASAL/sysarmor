@@ -13,7 +13,7 @@ make_fake_executable() {
 }
 
 mkdir -p "$WORK/bin"
-(cd "$REPO" && go build -o "$WORK/bin/sysarmor-agent" ./cmd/sysarmor-agent)
+(cd "$REPO" && go build -o "$WORK/bin/sysarmor-agent" ./apps/endpoint/cmd/sysarmor-agent)
 make_fake_executable "$WORK/bin/sysarmorctl"
 make_fake_executable "$WORK/tetragon/tetragon-v1.7.0/bin/tetragon"
 make_fake_executable "$WORK/tetragon/tetragon-v1.7.0/bin/tetra"
@@ -22,7 +22,7 @@ openssl genrsa -out "$WORK/signing-key.pem" 2048 >/dev/null 2>&1
 openssl genpkey -algorithm ED25519 -out "$WORK/content-signing-key.pem" >/dev/null 2>&1
 
 if SYSARMOR_TETRAGON_SHA256="$(sha256sum "$WORK/tetragon.tar.gz" | awk '{print $1}')" \
-  "$REPO/deployments/agent/package-agent.sh" \
+  "$REPO/release/endpoint/package-agent.sh" \
   --version missing-content-key \
   --output "$WORK/missing-content-key.tar.gz" \
   --agent-bin "$WORK/bin/sysarmor-agent" \
@@ -35,7 +35,7 @@ fi
 
 archive="$WORK/sysarmor-agent-linux-amd64-test.tar.gz"
 SYSARMOR_TETRAGON_SHA256="$(sha256sum "$WORK/tetragon.tar.gz" | awk '{print $1}')" \
-  "$REPO/deployments/agent/package-agent.sh" \
+  "$REPO/release/endpoint/package-agent.sh" \
   --version test \
   --output "$archive" \
   --agent-bin "$WORK/bin/sysarmor-agent" \
@@ -51,8 +51,22 @@ test -x "$WORK/release/install.sh"
 test -x "$WORK/release/container/sysarmor-container-entrypoint"
 test -f "$WORK/release/configs/standalone-container.yaml"
 test -f "$WORK/release/content/default/content-manifest.json"
+if [[ -f "$REPO/configs/agent.example.yaml" ]]; then
+  test -f "$WORK/release/configs/agent.example.yaml"
+  jq -e '.files[] | select(.path == "configs/agent.example.yaml" and .sha256 != "")' \
+    "$WORK/release/manifest.json" >/dev/null
+fi
 grep -Fq '"signature_alg": "ed25519"' "$WORK/release/content/default/rulepack-cep-endpoint.json"
 grep -Fq 'Mulan Permissive Software License' "$WORK/release/LICENSE"
+while IFS= read -r packaged_file; do
+  rel="${packaged_file#"$WORK/release/"}"
+  [[ "$rel" == "manifest.json" || "$rel" == "manifest.sig" ]] && continue
+  jq -e --arg rel "$rel" '.files[] | select(.path == $rel and .sha256 != "")' \
+    "$WORK/release/manifest.json" >/dev/null || {
+      echo "[standalone-release-package][ERROR] unsigned package file: $rel" >&2
+      exit 1
+    }
+done < <(find "$WORK/release" -type f -print)
 
 write_upgrade_config() {
   local path="$1" marker="$2"
@@ -207,7 +221,7 @@ fi
 echo "[standalone-release-package] linux-container profile ok"
 
 thin_archive="$WORK/sysarmor-agent-linux-amd64-thin.tar.gz"
-"$REPO/deployments/agent/package-agent.sh" \
+"$REPO/release/endpoint/package-agent.sh" \
   --version test-thin \
   --output "$thin_archive" \
   --agent-bin "$WORK/bin/sysarmor-agent" \

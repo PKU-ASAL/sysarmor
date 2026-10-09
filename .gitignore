@@ -2,19 +2,17 @@
 .scratchpad/
 .superpowers/
 
-# working documents and planning artifacts
-docs/business/
-docs/superpowers/
-
 # test results (large, regenerated)
 test/.results/
 test/.results/*.jsonl
 test/.results/*.txt
 test/.results/*.json
 test/.results/*.csv
+test/environments/vm-topology/.results/
 
 # vm topology deployment cache (large, regenerated)
 test/environments/vm-topology/deploy/platform/
+test/environments/vm-topology/deploy/platform.tar
 test/environments/vm-topology/deploy/images/
 !test/environments/vm-topology/deploy/
 !test/environments/vm-topology/deploy/README.md
@@ -30,8 +28,18 @@ deployments/pki/agent-plane-mtls/runtime/
 **/.vagrant/
 
 # python
+.venv/
 __pycache__/
 *.pyc
 
 # OS
 .DS_Store
+
+# deployment local environment
+deployments/.env
+
+# deployment PKI runtime secrets
+deploy/security/agent-plane-mtls/runtime/
+
+# Local deployment credentials
+deploy/.env

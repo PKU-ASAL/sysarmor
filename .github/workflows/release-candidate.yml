@@ -91,7 +91,7 @@ jobs:
           ASSET_DIR: ${{ github.workspace }}/dist/github-release
         run: |
           set -euo pipefail
-          deployments/packages/render-github-release-notes.sh "$VERSION" "$GITHUB_REPOSITORY" rc >"$RUNNER_TEMP/release-notes.md"
+          release/packages/render-github-release-notes.sh "$VERSION" "$GITHUB_REPOSITORY" rc >"$RUNNER_TEMP/release-notes.md"
           gh release create "$VERSION" "$ASSET_DIR"/* \
             --repo "$GITHUB_REPOSITORY" \
             --target "$SOURCE_SHA" \
