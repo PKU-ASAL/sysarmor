@@ -1,9 +1,7 @@
 import json
 import pickle
-import time
 import unittest
-from http.server import BaseHTTPRequestHandler, HTTPServer
-from threading import Thread
+from unittest.mock import patch
 
 from packages.contracts.proto.incident.v1 import incident_pb2
 from packages.contracts.proto.signal.v1 import signal_pb2
@@ -11,140 +9,27 @@ from packages.contracts.proto.streaming.v1 import streaming_pb2
 from streaming.projection.transform import project_artifact
 from streaming.projection.opensearch import OpenSearchProjector
 from streaming.jobs.projection import ProjectionFunction
+from tests.test_projection_recovery import Response, artifact
 
 
 class ProjectionTest(unittest.TestCase):
-    def test_opensearch_projector_can_be_serialized_for_flink_workers(self):
-        projector = OpenSearchProjector("http://127.0.0.1:9200")
-        restored = pickle.loads(pickle.dumps(projector))
-        try:
-            self.assertEqual("http://127.0.0.1:9200", restored._base_url)
-        finally:
-            projector.close()
-            restored.close()
+    def test_projector_serialization_has_no_background_thread_or_pending_queue(self):
+        writer = pickle.loads(pickle.dumps(OpenSearchProjector('http://localhost:9200')))
+        self.assertEqual('http://localhost:9200', writer._base_url)
+        self.assertFalse(hasattr(writer, '_thread'))
+        self.assertFalse(hasattr(writer, '_batch'))
 
-    def test_opensearch_projector_flushes_partial_batch_after_interval(self):
-        requests = []
-
-        class Handler(BaseHTTPRequestHandler):
-            def do_POST(self):
-                requests.append(self.rfile.read(int(self.headers["Content-Length"])))
-                self.send_response(200)
-                self.end_headers()
-
-            def log_message(self, *_):
-                return
-
-        server = HTTPServer(("127.0.0.1", 0), Handler)
-        thread = Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        projector = OpenSearchProjector(
-            f"http://127.0.0.1:{server.server_port}",
-            batch_size=100,
-            flush_interval_seconds=0.01,
-        )
-        try:
-            artifact = streaming_pb2.AnalysisArtifact(
-                schema_version="sysarmor.analysis.artifact/v1",
-                tenant_id="tenant-a",
-                signal=signal_pb2.Signal(id="signal-partial"),
-            )
-            projector.put(project_artifact(artifact.SerializeToString()))
-            deadline = time.monotonic() + 1
-            while not requests and time.monotonic() < deadline:
-                time.sleep(0.01)
-        finally:
-            projector.close()
-            server.shutdown()
-            server.server_close()
-
-        self.assertEqual(1, len(requests))
-
-    def test_opensearch_projector_batches_documents_until_flush(self):
-        requests = []
-
-        class Handler(BaseHTTPRequestHandler):
-            def do_POST(self):
-                requests.append(self.rfile.read(int(self.headers["Content-Length"])))
-                self.send_response(200)
-                self.end_headers()
-
-            def log_message(self, *_):
-                return
-
-        server = HTTPServer(("127.0.0.1", 0), Handler)
-        thread = Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        try:
-            base = f"http://127.0.0.1:{server.server_port}"
-            projector = OpenSearchProjector(base, batch_size=2)
-            for identity in ("signal-a", "signal-b"):
-                artifact = streaming_pb2.AnalysisArtifact(
-                    schema_version="sysarmor.analysis.artifact/v1",
-                    tenant_id="tenant-a",
-                    signal=signal_pb2.Signal(id=identity),
-                )
-                projector.put(project_artifact(artifact.SerializeToString()))
-            projector.flush()
-        finally:
-            server.shutdown()
-            server.server_close()
-
-        self.assertEqual(1, len(requests))
-        lines = requests[0].decode().splitlines()
+    def test_batch_contains_each_document_once(self):
+        writer = OpenSearchProjector('http://localhost:9200')
+        documents = [project_artifact(artifact('a')), project_artifact(artifact('b'))]
+        with patch('streaming.projection.opensearch.urlopen', return_value=Response([201, 200])) as send:
+            self.assertEqual([None, None], writer.write_batch(documents))
+        lines = send.call_args.args[0].data.splitlines()
         self.assertEqual(4, len(lines))
-        self.assertEqual({"signal-a", "signal-b"}, {json.loads(lines[index])["id"] for index in (1, 3)})
-
-    def test_projection_function_flushes_projector_on_close(self):
-        class Projector:
-            def __init__(self):
-                self.flushed = False
-
-            def close(self):
-                self.flushed = True
-
-        projector = Projector()
-        function = ProjectionFunction(projector)
-        function.close()
-        self.assertTrue(projector.flushed)
+        self.assertEqual({'a', 'b'}, {json.loads(lines[i])['id'] for i in (1, 3)})
 
     def test_projection_function_reports_processed_records(self):
-        function = ProjectionFunction()
-        self.assertEqual({"processed_records": 0}, function.metrics())
-
-    def test_opensearch_projector_puts_idempotent_document_to_kind_index(self):
-        received = []
-
-        class Handler(BaseHTTPRequestHandler):
-            def do_POST(self):
-                received.append((self.path, self.rfile.read(int(self.headers["Content-Length"]))))
-                self.send_response(200)
-                self.end_headers()
-
-            def log_message(self, *_):
-                return
-
-        server = HTTPServer(("127.0.0.1", 0), Handler)
-        thread = Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        try:
-            artifact = streaming_pb2.AnalysisArtifact(
-                schema_version="sysarmor.analysis.artifact/v1",
-                tenant_id="tenant-a",
-                analysis_scope_key="scope-a",
-                incident=incident_pb2.Incident(id="incident-a"),
-            )
-            projector = OpenSearchProjector(
-                server.url if hasattr(server, "url") else f"http://127.0.0.1:{server.server_port}"
-            )
-            projector.put(project_artifact(artifact.SerializeToString()))
-            projector.flush()
-            self.assertEqual(1, projector.metrics()["flushed_documents"])
-        finally:
-            server.shutdown()
-            server.server_close()
-        self.assertEqual("/_bulk", received[0][0])
-        self.assertIn('"incident-a"', received[0][1].decode())
+        self.assertEqual({'processed_records': 0}, ProjectionFunction().metrics())
 
     def test_invalid_artifact_goes_to_projection_failure_side_output(self):
         output = list(ProjectionFunction().process_element(
