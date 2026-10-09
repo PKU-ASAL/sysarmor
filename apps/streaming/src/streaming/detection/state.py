@@ -478,6 +478,8 @@ class DetectionState:
         ]
         scope.events = [item for item in retained if item[1].WhichOneof("payload") == "event"]
         scope.signals = [item for item in retained if item[1].WhichOneof("payload") == "signal"]
+        scope.event_snapshot = [record.event for _, record in scope.events]
+        scope.signal_snapshot = [record.signal for _, record in scope.signals]
         active_ids = self._active_ids(scope)
         scope.expiries = {
             identity: expiry
