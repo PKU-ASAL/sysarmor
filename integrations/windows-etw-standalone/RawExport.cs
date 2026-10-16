@@ -58,7 +58,7 @@ internal static class RawExport
         var payloadBytes = 128;
         for (var i = start; i < files.Length; i++)
         {
-            var bytes = File.ReadAllBytes(files[i].FullName);
+            var bytes = ReadAvailableSnapshot(files[i].FullName);
             var position = i == start && cursorName.Length > 0 ? cursorOffset : 0;
             if (position > bytes.LongLength)
             {
@@ -89,6 +89,18 @@ internal static class RawExport
             }
         }
         return new RawExportBatch(outputCursor, gap, lines);
+    }
+
+    private static byte[] ReadAvailableSnapshot(string path)
+    {
+        // EventStore keeps its active segment open for append with FileShare.Read.
+        // The reader must also share writes or Windows rejects the read even
+        // though the writer permits readers. Copy only the length observed when
+        // opening; Read() below discards any incomplete trailing line.
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var snapshot = new MemoryStream();
+        stream.CopyTo(snapshot);
+        return snapshot.ToArray();
     }
 
     public static PackedRawExportBatch Pack(RawExportBatch batch)
