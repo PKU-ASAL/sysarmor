@@ -29,6 +29,7 @@ Run the export contract check against the published executable:
 
 - The Windows ETW kernel session requires an elevated account. The Sysbox installer registers the collector as a `SYSTEM` startup task.
 - Raw JSONL segments are bounded by file and total-size limits. Retention can remove old segments; an export cursor that has fallen behind reports `gap=true` so CyberField can reject incomplete evidence.
+- Sysbox installs the collector with `--no-registry-read-events --no-registry-create-events --no-alpc-events`. High-volume file-read, thread start/stop, and system-call events are also disabled by default; Windows AD validation produced roughly 0.5 GiB of raw ETW data per VM in about 2.5 hours with those sources enabled. The default feed keeps process start/stop, image load, file writes, TCP/IP, and registry set-value/delete events. Enable `--include-file-read-events`, `--include-thread-events`, or `--include-syscall-events` only for a short lab capture when those signals are specifically needed.
 - `--export --packed` returns `cursor`, `gap`, base64-encoded gzip `payload`, `sha256`, and `line_count`. SHA-256 covers the uncompressed UTF-8 JSONL bytes, including the final newline. This is the exact contract consumed by `cmd/cyberfield-vm-obs`.
 - The collector has no outbound network connection. CyberField retrieves batches through Sysbox guest execution and submits them to the authenticated archive endpoint.
 - Raw ETW records can contain process command lines, paths, and registry names; restrict access to the guest data directory and archive.

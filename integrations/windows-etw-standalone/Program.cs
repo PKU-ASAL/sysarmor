@@ -94,7 +94,8 @@ internal static partial class Program
                 kernelSession = session;
                 session.StopOnDispose = true;
                 Console.CancelKeyPress += (_, e) => { e.Cancel = true; session.Stop(); };
-                Subscribe(session);
+                Subscribe(session, options.IncludeRegistryReadEvents, options.IncludeRegistryCreateEvents, options.IncludeAlpcEvents,
+                    options.IncludeFileReadEvents, options.IncludeThreadEvents, options.IncludeSyscallEvents);
                 Console.Error.WriteLine($"SysArmor ETW standalone: collecting to {options.OutputDirectory}");
                 session.Source.Process();
             }
@@ -116,38 +117,60 @@ internal static partial class Program
         }
     }
 
-    private static void Subscribe(TraceEventSession session)
+    private static void Subscribe(
+        TraceEventSession session,
+        bool includeRegistryReadEvents,
+        bool includeRegistryCreateEvents,
+        bool includeAlpcEvents,
+        bool includeFileReadEvents,
+        bool includeThreadEvents,
+        bool includeSyscallEvents)
     {
-        session.EnableKernelProvider(
+        var keywords =
             KernelTraceEventParser.Keywords.ImageLoad |
             KernelTraceEventParser.Keywords.Process |
             KernelTraceEventParser.Keywords.FileIOInit |
             KernelTraceEventParser.Keywords.NetworkTCPIP |
-            KernelTraceEventParser.Keywords.Registry |
-            KernelTraceEventParser.Keywords.Thread |
-            KernelTraceEventParser.Keywords.SystemCall |
-            KernelTraceEventParser.Keywords.AdvancedLocalProcedureCalls);
+            KernelTraceEventParser.Keywords.Registry;
+        if (includeThreadEvents)
+            keywords |= KernelTraceEventParser.Keywords.Thread;
+        if (includeSyscallEvents)
+            keywords |= KernelTraceEventParser.Keywords.SystemCall;
+        if (includeAlpcEvents)
+            keywords |= KernelTraceEventParser.Keywords.AdvancedLocalProcedureCalls;
+        session.EnableKernelProvider(keywords);
 
         var kernel = session.Source.Kernel;
         kernel.ProcessStart += OnProcessStart;
         kernel.ProcessStop += OnProcessStop;
         kernel.ImageLoad += OnImageLoad;
-        kernel.FileIORead += OnFileIORead;
+        if (includeFileReadEvents)
+            kernel.FileIORead += OnFileIORead;
         kernel.FileIOWrite += OnFileIOWrite;
         kernel.TcpIpSend += OnTcpIpSend;
         kernel.TcpIpRecv += OnTcpIpRecv;
         kernel.TcpIpConnect += OnTcpIpConnect;
         kernel.TcpIpAccept += OnTcpIpAccept;
-        kernel.RegistryCreate += OnRegistryCreate;
-        kernel.RegistryOpen += OnRegistryOpen;
+        if (includeRegistryCreateEvents)
+            kernel.RegistryCreate += OnRegistryCreate;
+        if (includeRegistryReadEvents)
+            kernel.RegistryOpen += OnRegistryOpen;
         kernel.RegistrySetValue += OnRegistrySetValue;
-        kernel.RegistryQueryValue += OnRegistryQueryValue;
+        if (includeRegistryReadEvents)
+            kernel.RegistryQueryValue += OnRegistryQueryValue;
         kernel.RegistryDelete += OnRegistryDelete;
-        kernel.ThreadStart += OnThreadStart;
-        kernel.ThreadStop += OnThreadStop;
-        kernel.PerfInfoSysClEnter += OnSyscallEnter;
-        kernel.ALPCSendMessage += OnALPCSend;
-        kernel.ALPCReceiveMessage += OnALPCReceive;
+        if (includeThreadEvents)
+        {
+            kernel.ThreadStart += OnThreadStart;
+            kernel.ThreadStop += OnThreadStop;
+        }
+        if (includeSyscallEvents)
+            kernel.PerfInfoSysClEnter += OnSyscallEnter;
+        if (includeAlpcEvents)
+        {
+            kernel.ALPCSendMessage += OnALPCSend;
+            kernel.ALPCReceiveMessage += OnALPCReceive;
+        }
     }
 
     // Avoid recursive events from writing this collector's own raw segments.

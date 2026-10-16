@@ -12,19 +12,22 @@ $rawDirectory = Join-Path $agentHome 'raw-etw'
 $taskName = 'SysArmor-ETW-Agent'
 $marker = Join-Path $agentHome 'installed-etw.sha256'
 $collector = Join-Path $program 'sysarmor-windows-etw.exe'
+$collectorArguments = '--output-dir "' + $rawDirectory + '" --max-file-mib 16 --max-total-mib 512 --no-registry-read-events --no-registry-create-events --no-alpc-events'
 
 New-Item -ItemType Directory -Force -Path $stage, $program, $agentHome, $rawDirectory | Out-Null
 $task = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+$taskArguments = if ($task -and $task.Actions.Count -gt 0) { [string]$task.Actions[0].Arguments } else { '' }
+$taskNeedsUpdate = -not $taskArguments.Contains('--max-total-mib 512') -or -not $taskArguments.Contains('--no-registry-read-events') -or -not $taskArguments.Contains('--no-registry-create-events') -or -not $taskArguments.Contains('--no-alpc-events') -or $taskArguments.Contains('--include-file-read-events') -or $taskArguments.Contains('--include-thread-events') -or $taskArguments.Contains('--include-syscall-events')
 $installedHash = if (Test-Path -LiteralPath $marker) { (Get-Content -Raw -LiteralPath $marker).Trim() } else { '' }
 
-if ($installedHash -ne $actualSha256 -or -not $task) {
+if ($installedHash -ne $actualSha256 -or -not $task -or $taskNeedsUpdate) {
     if ($task -and $task.State -eq 'Running') { Stop-ScheduledTask -TaskName $taskName }
     if ($task) { Unregister-ScheduledTask -TaskName $taskName -Confirm:$false }
     if (Test-Path -LiteralPath $unpack) { Remove-Item -LiteralPath $unpack -Recurse -Force }
     Expand-Archive -LiteralPath $Archive -DestinationPath $unpack -Force
     Copy-Item -Path (Join-Path $unpack 'bin\*') -Destination $program -Recurse -Force
 
-    $action = New-ScheduledTaskAction -Execute $collector -Argument ('--output-dir "' + $rawDirectory + '"')
+    $action = New-ScheduledTaskAction -Execute $collector -Argument $collectorArguments
     $trigger = New-ScheduledTaskTrigger -AtStartup
     $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
     $settings = New-ScheduledTaskSettingsSet -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit (New-TimeSpan -Seconds 0)

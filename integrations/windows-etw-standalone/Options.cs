@@ -2,7 +2,7 @@ namespace SysArmor.WindowsEtw;
 
 internal sealed class Options
 {
-    public const string Usage = "Usage: sysarmor-windows-etw [--output-dir ABSOLUTE_LOCAL_PATH] [--collector-id ID] [--queue-size N] [--max-file-mib N] [--max-total-mib N] [--stdout] [--self-test] | --export [--packed] [--cursor FILE@OFFSET] [--limit N]";
+    public const string Usage = "Usage: sysarmor-windows-etw [--output-dir ABSOLUTE_LOCAL_PATH] [--collector-id ID] [--queue-size N] [--max-file-mib N] [--max-total-mib N] [--no-registry-read-events] [--no-registry-create-events] [--no-alpc-events] [--include-file-read-events] [--include-thread-events] [--include-syscall-events] [--stdout] [--self-test] | --export [--packed] [--cursor FILE@OFFSET] [--limit N]";
 
     public string OutputDirectory { get; private set; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
@@ -10,12 +10,18 @@ internal sealed class Options
     public string? CollectorID { get; private set; }
     public int QueueSize { get; private set; } = 50_000;
     public long MaxFileBytes { get; private set; } = 16L << 20;
-    public long MaxTotalBytes { get; private set; } = 128L << 20;
+    public long MaxTotalBytes { get; private set; } = 512L << 20;
+    public bool IncludeRegistryReadEvents { get; private set; } = true;
+    public bool IncludeRegistryCreateEvents { get; private set; } = true;
+    public bool IncludeAlpcEvents { get; private set; } = true;
+    public bool IncludeFileReadEvents { get; private set; }
+    public bool IncludeThreadEvents { get; private set; }
+    public bool IncludeSyscallEvents { get; private set; }
     public bool SelfTest { get; private set; }
     public bool Export { get; private set; }
     public bool PackedExport { get; private set; }
     public string Cursor { get; private set; } = "";
-    public int ExportLimit { get; private set; } = 100;
+    public int ExportLimit { get; private set; } = 100_000;
     public bool Stdout { get; private set; }
     public bool Help { get; private set; }
 
@@ -29,6 +35,12 @@ internal sealed class Options
             if (args[i] == "--export") { options.Export = true; continue; }
             if (args[i] == "--packed") { options.PackedExport = true; continue; }
             if (args[i] == "--stdout") { options.Stdout = true; continue; }
+            if (args[i] == "--no-registry-read-events") { options.IncludeRegistryReadEvents = false; continue; }
+            if (args[i] == "--no-registry-create-events") { options.IncludeRegistryCreateEvents = false; continue; }
+            if (args[i] == "--no-alpc-events") { options.IncludeAlpcEvents = false; continue; }
+            if (args[i] == "--include-file-read-events") { options.IncludeFileReadEvents = true; continue; }
+            if (args[i] == "--include-thread-events") { options.IncludeThreadEvents = true; continue; }
+            if (args[i] == "--include-syscall-events") { options.IncludeSyscallEvents = true; continue; }
             if (i + 1 >= args.Length) throw new ArgumentException($"Missing value for {args[i]}. {Usage}");
             var value = args[++i];
             switch (args[i - 1])
@@ -39,7 +51,7 @@ internal sealed class Options
                 case "--max-file-mib": options.MaxFileBytes = ParseInt(value, 1, 1024) * 1048576L; break;
                 case "--max-total-mib": options.MaxTotalBytes = ParseInt(value, 1, 10240) * 1048576L; break;
                 case "--cursor": options.Cursor = value; break;
-                case "--limit": options.ExportLimit = ParseInt(value, 1, 1000); break;
+                case "--limit": options.ExportLimit = ParseInt(value, 1, 100_000); break;
                 default: throw new ArgumentException($"Unknown option {args[i - 1]}. {Usage}");
             }
         }

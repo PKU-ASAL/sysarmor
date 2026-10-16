@@ -21,14 +21,14 @@ internal sealed record PackedRawExportBatch(
 
 internal static class RawExport
 {
-    private const int MaxPayloadBytes = 256 * 1024;
+    private const int MaxPayloadBytes = 32 * 1024 * 1024;
     private static readonly JsonSerializerOptions JsonOptions = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     // The cursor names one collector-owned segment and the byte after its last
     // complete line. The caller persists it only after archiving all returned lines.
     public static RawExportBatch Read(string directory, string cursor, int limit)
     {
-        if (limit < 1 || limit > 1000) throw new ArgumentOutOfRangeException(nameof(limit));
+        if (limit < 1 || limit > 100_000) throw new ArgumentOutOfRangeException(nameof(limit));
         if (!Directory.Exists(directory)) throw new DirectoryNotFoundException(directory);
         var files = new DirectoryInfo(directory).GetFiles("events-*.jsonl")
             .OrderBy(f => f.Name, StringComparer.Ordinal).ToArray();
