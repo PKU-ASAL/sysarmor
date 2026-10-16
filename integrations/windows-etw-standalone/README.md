@@ -1,0 +1,40 @@
+# Windows ETW standalone collector
+
+This integration is the Windows-side ETW collector used by Sysbox libvirt guests. It runs inside Windows, records bounded raw ETW JSONL segments, and exports batches for CyberField's authenticated Windows ETW archive endpoint.
+
+```text
+Windows kernel ETW → sysarmor-windows-etw.exe → bounded raw JSONL files
+CyberField observer → --export --packed → gzip + SHA-256 → observation archive
+```
+
+The current SysArmor main branch still uses Tetragon for its Linux endpoint sensor. It does not provide a Windows ETW sensor backend or the former `export-local` command. This collector therefore owns only Windows ETW capture and bounded raw export; it does not claim that events enter SysArmor's normalized event store or detection pipeline.
+
+## Build and package
+
+On a Windows build host with the .NET 8 SDK:
+
+```powershell
+./build.ps1
+```
+
+The script publishes a self-contained `win-x64` collector and writes `artifacts/sysarmor-windows-etw.zip`, with the executable under `bin/`. It also writes `artifacts/install-windows-etw.ps1` with the archive SHA-256 pinned into the installer. Copy those two generated artifacts to Sysbox's configured Windows ETW artifact directory.
+
+Run the export contract check against the published executable:
+
+```powershell
+./test-packed-export.ps1 -Executable ./artifacts/publish/sysarmor-windows-etw.exe
+```
+
+## Runtime behavior
+
+- The Windows ETW kernel session requires an elevated account. The Sysbox installer registers the collector as a `SYSTEM` startup task.
+- Raw JSONL segments are bounded by file and total-size limits. Retention can remove old segments; an export cursor that has fallen behind reports `gap=true` so CyberField can reject incomplete evidence.
+- `--export --packed` returns `cursor`, `gap`, base64-encoded gzip `payload`, `sha256`, and `line_count`. SHA-256 covers the uncompressed UTF-8 JSONL bytes, including the final newline. This is the exact contract consumed by `cmd/cyberfield-vm-obs`.
+- The collector has no outbound network connection. CyberField retrieves batches through Sysbox guest execution and submits them to the authenticated archive endpoint.
+- Raw ETW records can contain process command lines, paths, and registry names; restrict access to the guest data directory and archive.
+
+For a local export, run:
+
+```powershell
+& 'C:\Program Files\SysArmor\sysarmor-windows-etw.exe' --export --packed --output-dir 'C:\ProgramData\SysArmor\Agent\raw-etw' --limit 100
+```
