@@ -8,7 +8,7 @@ internal static partial class Program
         // 进程启动
         private static void OnProcessStart(ProcessTraceData data)
         {
-            
+
 
             var json = BuildJson("Process/Start", data, new Dictionary<string, object>
             {
@@ -29,7 +29,7 @@ internal static partial class Program
         // 进程停止
         private static void OnProcessStop(ProcessTraceData data)
         {
-            
+
 
             var json = BuildJson("Process/Stop", data, new Dictionary<string, object>
             {
@@ -51,7 +51,7 @@ internal static partial class Program
         // 镜像加载
         private static void OnImageLoad(ImageLoadTraceData data)
         {
-            
+
 
             var json = BuildJson("Image/Load", data, new Dictionary<string, object>
             {
@@ -118,7 +118,7 @@ internal static partial class Program
         // TCP 发送
         private static void OnTcpIpSend(TcpIpSendTraceData data)
         {
-            
+
 
             var json = BuildJson("TcpIp/Send", data, new Dictionary<string, object>
             {
@@ -143,7 +143,7 @@ internal static partial class Program
         // TCP 接收
         private static void OnTcpIpRecv(TcpIpTraceData data)
         {
-            
+
 
             var json = BuildJson("TcpIp/Recv", data, new Dictionary<string, object>
             {
@@ -164,7 +164,7 @@ internal static partial class Program
         // TCP 连接
         private static void OnTcpIpConnect(TcpIpConnectTraceData data)
         {
-            
+
 
             var json = BuildJson("TcpIp/Connect", data, new Dictionary<string, object>
             {
@@ -187,7 +187,7 @@ internal static partial class Program
         // TCP 接受
         private static void OnTcpIpAccept(TcpIpConnectTraceData data)
         {
-            
+
 
             var json = BuildJson("TcpIp/Accept", data, new Dictionary<string, object>
             {
@@ -207,7 +207,7 @@ internal static partial class Program
         // 注册表创建
         private static void OnRegistryCreate(RegistryTraceData data)
         {
-            
+
 
             var json = BuildJson("Registry/Create", data, new Dictionary<string, object>
             {
@@ -226,7 +226,7 @@ internal static partial class Program
         // 注册表打开
         private static void OnRegistryOpen(RegistryTraceData data)
         {
-            
+
 
             var json = BuildJson("Registry/Open", data, new Dictionary<string, object>
             {
@@ -244,7 +244,7 @@ internal static partial class Program
         // 注册表设置值
         private static void OnRegistrySetValue(RegistryTraceData data)
         {
-            
+
 
             var json = BuildJson("Registry/SetValue", data, new Dictionary<string, object>
             {
@@ -263,7 +263,7 @@ internal static partial class Program
         // 注册表查询值
         private static void OnRegistryQueryValue(RegistryTraceData data)
         {
-            
+
 
             var json = BuildJson("Registry/QueryValue", data, new Dictionary<string, object>
             {
@@ -282,7 +282,7 @@ internal static partial class Program
         // 注册表删除
         private static void OnRegistryDelete(RegistryTraceData data)
         {
-            
+
 
             var json = BuildJson("Registry/Delete", data, new Dictionary<string, object>
             {
@@ -300,7 +300,7 @@ internal static partial class Program
         // 线程创建
         private static void OnThreadStart(ThreadTraceData data)
         {
-            
+
 
             var json = BuildJson("Thread/Start", data, new Dictionary<string, object>
             {
@@ -322,7 +322,7 @@ internal static partial class Program
         // 线程停止
         private static void OnThreadStop(ThreadTraceData data)
         {
-            
+
 
             var json = BuildJson("Thread/Stop", data, new Dictionary<string, object>
             {
@@ -342,8 +342,8 @@ internal static partial class Program
             {
                 return;  // 跳过无效的系统调用事件
             }
-            
-            
+
+
 
             var json = BuildJson("PerfInfo/SysClEnter", data, new Dictionary<string, object>
             {
@@ -352,21 +352,21 @@ internal static partial class Program
                 { "ProcessName", EscapeString(data.ProcessName) },
                 { "ThreadID", data.ThreadID },
                 { "SysCallAddress", data.SysCallAddress.ToString("X") },
-                
+
                 // 关键字段：系统调用号（威胁检测核心）
                 { "SysCallNr", GetPayloadValue(data, "SysCallNr", -1) },
-                
+
                 // ROP 攻击检测：返回地址
                 { "ReturnAddress", FormatPointer(GetPayloadValue(data, "ReturnAddress", null)) },
-                
+
                 // 栈异常检测：用户模式调用栈
                 { "UserStackBase", FormatPointer(GetPayloadValue(data, "UserStackBase", null)) },
                 { "UserStackLimit", FormatPointer(GetPayloadValue(data, "UserStackLimit", null)) },
-                
+
                 // 栈异常检测：内核模式调用栈
                 { "KernelStackBase", FormatPointer(GetPayloadValue(data, "KernelStackBase", null)) },
                 { "KernelStackLimit", FormatPointer(GetPayloadValue(data, "KernelStackLimit", null)) },
-                
+
                 // 深度分析：系统调用参数
                 { "Arg0", FormatPointer(GetPayloadValue(data, "Arg0", null)) },
                 { "Arg1", FormatPointer(GetPayloadValue(data, "Arg1", null)) },
@@ -380,7 +380,7 @@ internal static partial class Program
         // ALPC 发送
         private static void OnALPCSend(ALPCSendMessageTraceData data)
         {
-            
+
 
             var json = BuildJson("ALPC/Send", data, new Dictionary<string, object>
             {
@@ -396,7 +396,7 @@ internal static partial class Program
         // ALPC 接收
         private static void OnALPCReceive(ALPCReceiveMessageTraceData data)
         {
-            
+
 
             var json = BuildJson("ALPC/Receive", data, new Dictionary<string, object>
             {
