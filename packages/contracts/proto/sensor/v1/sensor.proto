@@ -31,6 +31,8 @@ message SensorEvent {
   string container_id = 5;
   string raw_ref = 6;
   string behavior = 7;
+  // Identity context observed in the same source event; not an extra behavior.
+  RawProcess observed_parent = 8;
 }
 
 message SensorHealth {

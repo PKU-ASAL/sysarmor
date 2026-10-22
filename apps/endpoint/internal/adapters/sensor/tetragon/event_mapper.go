@@ -72,15 +72,8 @@ func (normalizer *EventNormalizer) process(raw *sensorv1.SensorEvent, hostID str
 	if value == nil {
 		return domainevent.Process{}, "", "", ""
 	}
-	stableID := domainevent.StableProcessID(hostID, value.GetPid(), value.GetStartTimeNs())
-	if value.GetSensorExecId() != "" {
-		stableID = domainevent.SensorProcessID(hostID, value.GetSensorExecId())
-	}
-	process := domainevent.Process{
-		StableID: stableID, SensorExecID: value.GetSensorExecId(), PID: value.GetPid(), PPID: value.GetPpid(),
-		Binary: cleanBinary(value.GetBinary()), Argv: append([]string(nil), value.GetArgv()...), UID: value.GetUid(),
-		StartTimeNS: value.GetStartTimeNs(), ArgvBoundariesTrusted: value.GetArgvBoundariesTrusted(),
-	}
+	normalizer.rememberObservedParent(raw, hostID)
+	process := domainProcess(value, hostID)
 	resolved := normalizer.profiles.Resolve(domainprocess.IdentityObservation{
 		HostID: hostID, ParentSensorExecID: value.GetSensorParentExecId(), OccurredAtNS: raw.GetMonoNs(), Process: process,
 	})
