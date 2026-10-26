@@ -2,6 +2,7 @@ package telemetry
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	applicationtelemetry "github.com/sysarmor/sysarmor-next-project/apps/endpoint/internal/application/telemetry"
@@ -14,6 +15,8 @@ type batchAppender interface {
 }
 
 type RuntimeSender struct {
+	once    sync.Once
+	done    chan struct{}
 	service *applicationtelemetry.Sender[*dataplanev1.DataBatch]
 }
 
@@ -22,7 +25,7 @@ func NewRuntimeSender(batcher *Batcher, appender batchAppender, retryInitial, re
 	if appender != nil {
 		transmitter = batchTransmitter{appender: appender}
 	}
-	return &RuntimeSender{service: applicationtelemetry.NewSender(
+	return &RuntimeSender{done: make(chan struct{}), service: applicationtelemetry.NewSender(
 		batchSource{batches: batcher.Batches()}, transmitter,
 		applicationtelemetry.SenderOptions[*dataplanev1.DataBatch]{
 			RetryInitial: retryInitial,
@@ -36,13 +39,30 @@ func NewRuntimeSender(batcher *Batcher, appender batchAppender, retryInitial, re
 
 func (sender *RuntimeSender) Run(ctx context.Context) {
 	if sender != nil {
-		sender.service.Run(ctx)
+		sender.once.Do(func() { defer close(sender.done); sender.service.Run(ctx) })
 	}
 }
 
 func (sender *RuntimeSender) DrainUntilIdle(ctx context.Context) {
 	if sender != nil {
-		sender.service.DrainUntilIdle(ctx)
+		sender.Run(ctx)
+	}
+}
+
+func (sender *RuntimeSender) Wait(ctx context.Context) error {
+	if sender == nil {
+		return nil
+	}
+	select {
+	case <-sender.done:
+		return nil
+	default:
+	}
+	select {
+	case <-sender.done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
 	}
 }
 
@@ -58,6 +78,9 @@ type batchSource struct {
 }
 
 func (source batchSource) Next(ctx context.Context) (*dataplanev1.DataBatch, bool) {
+	if ctx.Err() != nil {
+		return nil, false
+	}
 	select {
 	case <-ctx.Done():
 		return nil, false
@@ -70,8 +93,19 @@ type batchTransmitter struct {
 	appender batchAppender
 }
 
-func (sender batchTransmitter) Send(_ context.Context, batch *dataplanev1.DataBatch) (domaintelemetry.SendResult, error) {
-	ack, err := sender.appender.SendBatch(batch)
+func (sender batchTransmitter) Send(ctx context.Context, batch *dataplanev1.DataBatch) (domaintelemetry.SendResult, error) {
+	if err := ctx.Err(); err != nil {
+		return domaintelemetry.SendResult{}, err
+	}
+	var ack *dataplanev1.DataAck
+	var err error
+	if appender, ok := sender.appender.(interface {
+		SendBatchContext(context.Context, *dataplanev1.DataBatch) (*dataplanev1.DataAck, error)
+	}); ok {
+		ack, err = appender.SendBatchContext(ctx, batch)
+	} else {
+		ack, err = sender.appender.SendBatch(batch)
+	}
 	return sendResult(ack), err
 }
 

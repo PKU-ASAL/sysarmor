@@ -43,17 +43,24 @@ func (localBatchSender) SendBatch(batch *dataplanev1.DataBatch) (*dataplanev1.Da
 }
 
 func (s *localStoreBatchSender) SendBatch(batch *dataplanev1.DataBatch) (*dataplanev1.DataAck, error) {
+	return s.SendBatchContext(context.Background(), batch)
+}
+
+func (s *localStoreBatchSender) SendBatchContext(ctx context.Context, batch *dataplanev1.DataBatch) (*dataplanev1.DataAck, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if batch == nil {
 		return nil, fmt.Errorf("data batch is required")
 	}
-	if _, err := s.store.AppendBatch(context.Background(), batch); err != nil {
+	if _, err := s.store.AppendBatch(ctx, batch); err != nil {
 		return nil, err
 	}
 	s.lifecycle.RecordSpooled(dataplanecontract.CountModelCandidates(batch))
-	if err := s.store.AppendSignals(context.Background(), batch.GetSignals()); err != nil {
+	if err := s.store.AppendSignals(ctx, batch.GetSignals()); err != nil {
 		return nil, err
 	}
-	if _, err := s.store.EnforceCapacity(context.Background()); err != nil {
+	if _, err := s.store.EnforceCapacity(ctx); err != nil {
 		return nil, fmt.Errorf("enforce local storage capacity: %w", err)
 	}
 	if s.onCommit != nil {

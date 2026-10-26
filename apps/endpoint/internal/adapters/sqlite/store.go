@@ -3,10 +3,10 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"sync"
 
 	_ "modernc.org/sqlite"
 )
@@ -27,13 +27,14 @@ type Options struct {
 }
 
 type Store struct {
-	db             *sql.DB
-	rootDir        string
-	opts           Options
-	segmentMu      sync.Mutex
-	writer         *segmentWriter
-	batchPositions map[string]Position
-	cursor         SequenceCursor
+	db               *sql.DB
+	rootDir          string
+	opts             Options
+	segmentMu        segmentMutex
+	recoveryRequired bool
+	writer           *segmentWriter
+	batchPositions   map[string]Position
+	cursor           SequenceCursor
 }
 
 func Open(ctx context.Context, opts Options) (*Store, error) {
@@ -64,11 +65,12 @@ func (s *Store) Close() error {
 		return nil
 	}
 	s.segmentMu.Lock()
+	var fileErr error
 	if s.writer != nil {
-		_ = s.writer.close()
+		fileErr = s.writer.close()
 	}
 	s.segmentMu.Unlock()
-	return s.db.Close()
+	return errors.Join(fileErr, s.db.Close())
 }
 
 func normalizeOptions(opts Options) Options {

@@ -28,7 +28,7 @@ func (b *Backend) subscribeManagedGRPC(ctx context.Context, stopSensor func()) (
 	defer cancel()
 	conn, err := dialTetragonGRPC(dialCtx, firstNonEmpty(b.ServerAddress, defaultTetragonServerAddress))
 	if err != nil {
-		stopSensor()
+		b.cleanupSensor(stopSensor)
 		b.setError(err)
 		return nil, err
 	}
@@ -39,7 +39,7 @@ func (b *Backend) subscribeManagedGRPC(ctx context.Context, stopSensor func()) (
 	stream, err := client.GetEvents(ctx, &tetragonpb.GetEventsRequest{AllowList: managedGRPCAllowList(intent)})
 	if err != nil {
 		_ = conn.Close()
-		stopSensor()
+		b.cleanupSensor(stopSensor)
 		b.setError(err)
 		return nil, err
 	}
@@ -54,9 +54,8 @@ func (b *Backend) subscribeManagedGRPC(ctx context.Context, stopSensor func()) (
 	go func() {
 		defer close(out)
 		defer b.setRunning(false)
-		defer b.cleanupRuntimePolicy()
-		defer stopSensor()
-		defer conn.Close()
+		defer b.cleanupSensor(stopSensor)
+		defer func() { b.recordCleanupError(conn.Close()) }()
 		for {
 			resp, err := stream.Recv()
 			if err != nil {

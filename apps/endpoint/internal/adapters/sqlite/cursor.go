@@ -15,7 +15,9 @@ func (s *Store) SequenceCursor(ctx context.Context) (SequenceCursor, error) {
 	if err := ctx.Err(); err != nil {
 		return SequenceCursor{}, err
 	}
-	s.segmentMu.Lock()
+	if err := s.segmentMu.LockContext(ctx); err != nil {
+		return SequenceCursor{}, err
+	}
 	defer s.segmentMu.Unlock()
 	return s.cursor, nil
 }

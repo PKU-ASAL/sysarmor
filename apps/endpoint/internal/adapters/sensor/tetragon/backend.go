@@ -45,6 +45,7 @@ type Backend struct {
 	lastEventAt          time.Time
 	lastError            string
 	runtimePolicyApplied bool
+	cleanupErr           error
 
 	sensorSupervisor ProcessSupervisor
 	eventSupervisor  ProcessSupervisor
