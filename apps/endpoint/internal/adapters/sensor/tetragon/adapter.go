@@ -171,22 +171,12 @@ func sensorEvent(env envelope, proc, parent tetragonProcess, behavior string, ob
 		ppid = 0
 	}
 	return &sensorv1.SensorEvent{
-		MonoNs:   monotonicishNS(env.Time, proc.StartTime),
-		Behavior: domainevent.NormalizeBehavior(behavior),
-		Proc: &sensorv1.RawProcess{
-			Pid:                   proc.PID,
-			Ppid:                  ppid,
-			Binary:                proc.Binary,
-			Argv:                  argv(proc.Binary, proc.Arguments),
-			ArgvBoundariesTrusted: argvBoundariesTrusted(proc.Arguments),
-			Uid:                   proc.UID,
-			StartTimeNs:           monotonicishNS(proc.StartTime, env.Time),
-			Cgroup:                proc.Docker,
-			SensorExecId:          proc.ExecID,
-			SensorParentExecId:    parentExecID,
-		},
-		Object:      obj,
-		ContainerId: proc.Docker,
+		MonoNs:         monotonicishNS(env.Time, proc.StartTime),
+		Behavior:       domainevent.NormalizeBehavior(behavior),
+		Proc:           rawProcess(proc, ppid, parentExecID, env.Time),
+		ObservedParent: observedParent(proc, parent, parentExecID),
+		Object:         obj,
+		ContainerId:    proc.Docker,
 	}
 }
 
