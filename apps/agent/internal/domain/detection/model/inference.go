@@ -130,6 +130,37 @@ func reconstructionError(input, output []float32) float32 {
 	return total / float32(len(input))
 }
 
+func behaviorLogits(vector []float32, velox Velox) []float32 {
+	logits := make([]float32, velox.OutputDimension)
+	for out := 0; out < velox.OutputDimension; out++ {
+		value := velox.Bias[out]
+		for column, current := range vector {
+			value += velox.Weights[out*len(vector)+column] * current
+		}
+		logits[out] = value
+	}
+	return logits
+}
+
+func crossEntropy(target []float32, logits []float32) float32 {
+	maximum := logits[0]
+	for _, value := range logits[1:] {
+		if value > maximum {
+			maximum = value
+		}
+	}
+	var expSum float32
+	for _, value := range logits {
+		expSum += float32(math.Exp(float64(value - maximum)))
+	}
+	logSumExp := maximum + float32(math.Log(float64(expSum)))
+	var weighted float32
+	for index, probability := range target {
+		weighted += probability * logits[index]
+	}
+	return logSumExp - weighted
+}
+
 func finite(value float32) bool {
 	return !math.IsNaN(float64(value)) && !math.IsInf(float64(value), 0)
 }

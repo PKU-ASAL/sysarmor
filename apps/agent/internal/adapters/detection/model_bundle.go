@@ -67,6 +67,13 @@ type vaeDocument struct {
 	OutputBias      []float64 `json:"output_bias"`
 }
 
+type veloxDocument struct {
+	InputDimension  int       `json:"input_dimension"`
+	OutputDimension int       `json:"output_dimension"`
+	Weights         []float64 `json:"weights"`
+	Bias            []float64 `json:"bias"`
+}
+
 type stabilityDocument struct {
 	Default   float64                 `json:"default"`
 	Processes []weightedValueDocument `json:"processes"`
@@ -86,6 +93,8 @@ type modelBundleDocument struct {
 	Rarity              rarityDocument    `json:"rarity"`
 	Novelty             noveltyDocument   `json:"novelty"`
 	VAE                 vaeDocument       `json:"vae"`
+	BehaviorVocab       []string          `json:"behavior_vocab"`
+	Velox               veloxDocument     `json:"classifier"`
 	Stability           stabilityDocument `json:"stability"`
 	Threshold           float64           `json:"threshold"`
 	PayloadDigest       string            `json:"payload_digest"`
@@ -280,6 +289,11 @@ func (document modelBundleDocument) bundle() domainmodel.Bundle {
 			DecoderWeights: floats32(document.VAE.DecoderWeights), DecoderBias: floats32(document.VAE.DecoderBias),
 			OutputWeights: floats32(document.VAE.OutputWeights), OutputBias: floats32(document.VAE.OutputBias),
 		},
+		BehaviorVocab: append([]string(nil), document.BehaviorVocab...),
+		Velox: domainmodel.Velox{
+			InputDimension: document.Velox.InputDimension, OutputDimension: document.Velox.OutputDimension,
+			Weights: floats32(document.Velox.Weights), Bias: floats32(document.Velox.Bias),
+		},
 		Stability: domainmodel.Stability{Default: float32(document.Stability.Default), Processes: weightedValues(document.Stability.Processes)},
 		Threshold: float32(document.Threshold),
 	}
@@ -376,10 +390,30 @@ func digestMaterial(document modelBundleDocument, includeModelDigest bool) []byt
 	material = appendEmbedding(material, document.Embedding)
 	material = appendRarity(material, document.Rarity)
 	material = appendFloat32(material, float32(document.Novelty.Scale))
-	material = appendVAE(material, document.VAE)
+	if document.FeatureSchema == "FeatureSchemaV4" {
+		material = appendBehaviorVocab(material, document.BehaviorVocab)
+		material = appendClassifier(material, document.Velox)
+	} else {
+		material = appendVAE(material, document.VAE)
+	}
 	material = appendFloat32(material, float32(document.Stability.Default))
 	material = appendWeightedValues(material, document.Stability.Processes)
 	return appendFloat32(material, float32(document.Threshold))
+}
+
+func appendBehaviorVocab(target []byte, vocab []string) []byte {
+	target = appendUint32(target, uint32(len(vocab)))
+	for _, name := range vocab {
+		target = appendLengthPrefixed(target, name)
+	}
+	return target
+}
+
+func appendClassifier(target []byte, value veloxDocument) []byte {
+	target = appendUint32(target, uint32(value.InputDimension))
+	target = appendUint32(target, uint32(value.OutputDimension))
+	target = appendFloat32Slice(target, value.Weights)
+	return appendFloat32Slice(target, value.Bias)
 }
 
 func appendEmbedding(target []byte, value embeddingDocument) []byte {

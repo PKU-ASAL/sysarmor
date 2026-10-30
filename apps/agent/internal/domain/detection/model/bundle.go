@@ -5,7 +5,10 @@ import (
 	"strings"
 )
 
-const FeatureSchemaV3 = "FeatureSchemaV3"
+const (
+	FeatureSchemaV3 = "FeatureSchemaV3"
+	FeatureSchemaV4 = "FeatureSchemaV4"
+)
 
 type Bundle struct {
 	ModelRef, ModelVersion, ModelDigest string
@@ -14,6 +17,8 @@ type Bundle struct {
 	Rarity                              Rarity
 	Novelty                             Novelty
 	VAE                                 VAE
+	BehaviorVocab                       []string
+	Velox                               Velox
 	Stability                           Stability
 	Threshold                           float32
 }
@@ -57,6 +62,11 @@ type VAE struct {
 	OutputWeights, OutputBias                        []float32
 }
 
+type Velox struct {
+	InputDimension, OutputDimension int
+	Weights, Bias                   []float32
+}
+
 type Stability struct {
 	Default   float32
 	Processes []WeightedValue
@@ -66,7 +76,7 @@ func validateBundle(bundle Bundle) error {
 	if strings.TrimSpace(bundle.ModelRef) == "" || strings.TrimSpace(bundle.ModelVersion) == "" || strings.TrimSpace(bundle.ModelDigest) == "" {
 		return fmt.Errorf("model provenance is required")
 	}
-	if bundle.FeatureSchema != FeatureSchemaV3 || strings.TrimSpace(bundle.PreprocessorVersion) == "" {
+	if bundle.FeatureSchema != FeatureSchemaV3 && bundle.FeatureSchema != FeatureSchemaV4 || strings.TrimSpace(bundle.PreprocessorVersion) == "" {
 		return fmt.Errorf("unsupported model bundle schema")
 	}
 	if err := validateEmbedding(bundle.Embedding); err != nil {
@@ -78,7 +88,11 @@ func validateBundle(bundle Bundle) error {
 	if bundle.Novelty.Scale < 0 || !finite(bundle.Novelty.Scale) {
 		return fmt.Errorf("novelty scale must be finite and non-negative")
 	}
-	if err := validateVAE(bundle.VAE, bundle.Embedding.Dimension+1); err != nil {
+	if bundle.FeatureSchema == FeatureSchemaV3 {
+		if err := validateVAE(bundle.VAE, bundle.Embedding.Dimension+1); err != nil {
+			return err
+		}
+	} else if err := validateVelox(bundle.Velox, bundle.Embedding.Dimension+1, len(bundle.BehaviorVocab)); err != nil {
 		return err
 	}
 	if bundle.Stability.Default <= 0 || !finite(bundle.Stability.Default) {
@@ -180,6 +194,19 @@ func validateVAE(vae VAE, inputDimension int) error {
 	return nil
 }
 
+func validateVelox(velox Velox, inputDimension, vocabLength int) error {
+	if vocabLength <= 0 {
+		return fmt.Errorf("behavior vocabulary is required")
+	}
+	if velox.InputDimension != inputDimension || velox.OutputDimension <= 0 || velox.OutputDimension != vocabLength {
+		return fmt.Errorf("velox classifier dimensions are invalid")
+	}
+	if err := validateVector("velox weights", velox.Weights, velox.OutputDimension*velox.InputDimension); err != nil {
+		return err
+	}
+	return validateVector("velox bias", velox.Bias, velox.OutputDimension)
+}
+
 func validateVector(name string, values []float32, expected int) error {
 	if len(values) != expected {
 		return fmt.Errorf("%s length is %d, want %d", name, len(values), expected)
@@ -208,6 +235,9 @@ func cloneBundle(bundle Bundle) Bundle {
 	bundle.VAE.DecoderBias = append([]float32(nil), bundle.VAE.DecoderBias...)
 	bundle.VAE.OutputWeights = append([]float32(nil), bundle.VAE.OutputWeights...)
 	bundle.VAE.OutputBias = append([]float32(nil), bundle.VAE.OutputBias...)
+	bundle.BehaviorVocab = append([]string(nil), bundle.BehaviorVocab...)
+	bundle.Velox.Weights = append([]float32(nil), bundle.Velox.Weights...)
+	bundle.Velox.Bias = append([]float32(nil), bundle.Velox.Bias...)
 	return bundle
 }
 
