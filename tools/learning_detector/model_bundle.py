@@ -9,6 +9,7 @@ import struct
 from typing import Any
 
 SCHEMA = "FeatureSchemaV3"
+SCHEMA_VELOX = "FeatureSchemaV4"
 PREPROCESSOR = "process-profile-v1"
 
 
@@ -45,25 +46,41 @@ def digest_material(bundle: dict[str, Any], include_model_digest: bool) -> bytes
     result += number(rarity["default_file"]) + number(rarity["default_network"])
     result += weighted_values(rarity["files"]) + weighted_values(rarity["networks"])
     result += number(bundle["novelty"]["scale"])
-    vae = bundle["vae"]
-    result += uint32(vae["input_dimension"]) + uint32(vae["hidden_dimension"]) + uint32(vae["latent_dimension"])
-    for name in ("encoder_weights", "encoder_bias", "mean_weights", "mean_bias", "logvar_weights",
-                 "logvar_bias", "decoder_weights", "decoder_bias", "output_weights", "output_bias"):
-        result += float_slice(vae[name])
+    if bundle["feature_schema"] == SCHEMA_VELOX:
+        result += uint32(len(bundle["behavior_vocab"]))
+        for name in bundle["behavior_vocab"]:
+            result += length_prefixed(name)
+        classifier = bundle["classifier"]
+        result += uint32(classifier["input_dimension"]) + uint32(classifier["output_dimension"])
+        result += float_slice(classifier["weights"]) + float_slice(classifier["bias"])
+    else:
+        vae = bundle["vae"]
+        result += uint32(vae["input_dimension"]) + uint32(vae["hidden_dimension"]) + uint32(vae["latent_dimension"])
+        for name in ("encoder_weights", "encoder_bias", "mean_weights", "mean_bias", "logvar_weights",
+                     "logvar_bias", "decoder_weights", "decoder_bias", "output_weights", "output_bias"):
+            result += float_slice(vae[name])
     result += number(bundle["stability"]["default"]) + weighted_values(bundle["stability"]["processes"])
     return result + number(bundle["threshold"])
 
 
 def validate_bundle(bundle: dict[str, Any]) -> None:
     required = {"model_ref", "model_version", "model_digest", "feature_schema", "preprocessor_version",
-                "embedding", "rarity", "novelty", "vae", "stability", "threshold", "payload_digest"}
+                "embedding", "rarity", "novelty", "stability", "threshold", "payload_digest"}
     if not required.issubset(bundle):
         raise ValueError("model bundle fields are required")
-    if bundle["feature_schema"] != SCHEMA or bundle["preprocessor_version"] != PREPROCESSOR:
+    if bundle["preprocessor_version"] != PREPROCESSOR:
+        raise ValueError("unsupported preprocessor version")
+    if bundle["feature_schema"] == SCHEMA:
+        required_model = {"vae"}
+    elif bundle["feature_schema"] == SCHEMA_VELOX:
+        required_model = {"behavior_vocab", "classifier"}
+    else:
         raise ValueError("unsupported model bundle schema")
-    embedding, vae = bundle["embedding"], bundle["vae"]
+    if not required_model.issubset(bundle):
+        raise ValueError("model bundle fields are required")
+    embedding = bundle["embedding"]
     dimension = embedding["dimension"]
-    if dimension <= 0 or vae["input_dimension"] != dimension + 1:
+    if dimension <= 0:
         raise ValueError("model dimensions are invalid")
     novelty_scale = bundle["novelty"]["scale"]
     if not isinstance(novelty_scale, (int, float)) or not math.isfinite(novelty_scale) or novelty_scale < 0:
@@ -74,6 +91,15 @@ def validate_bundle(bundle: dict[str, Any]) -> None:
             if len(item["vector"]) != dimension:
                 raise ValueError("embedding vector dimension mismatch")
             numeric.extend(item["vector"])
+    if bundle["feature_schema"] == SCHEMA:
+        if bundle["vae"]["input_dimension"] != dimension + 1:
+            raise ValueError("model dimensions are invalid")
+    else:
+        classifier = bundle["classifier"]
+        if classifier["input_dimension"] != dimension + 1:
+            raise ValueError("model dimensions are invalid")
+        if classifier["output_dimension"] != len(bundle["behavior_vocab"]):
+            raise ValueError("behavior vocabulary dimension mismatch")
     if not all(isinstance(value, (int, float)) and math.isfinite(value) for value in numeric):
         raise ValueError("model parameters must be finite")
     if bundle["model_digest"] != "sha256:" + hashlib.sha256(digest_material(bundle, False)).hexdigest():

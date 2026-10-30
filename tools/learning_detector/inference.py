@@ -83,6 +83,37 @@ def reconstruct(vector: list[float], vae: dict[str, Any]) -> list[float]:
     return dense(decoded, vae["output_weights"], vae["output_bias"], vae["input_dimension"], False)
 
 
+def score_profile_velox(profile: dict[str, Any], bundle: dict[str, Any]) -> float:
+    vector = profile_vector(profile, bundle)
+    vocab = bundle["behavior_vocab"]
+    counts = profile.get("behavior_counts", {})
+    total = sum(int(counts.get(name, 0)) for name in vocab)
+    if total <= 0:
+        return float32(0.0)
+    target = [float32(counts.get(name, 0) / total) for name in vocab]
+    logits = behavior_logits(vector, bundle["classifier"])
+    return float32(cross_entropy_score(target, logits))
+
+
+def behavior_logits(vector: list[float], classifier: dict[str, Any]) -> list[float]:
+    weights, bias = classifier["weights"], classifier["bias"]
+    logits = []
+    for out in range(classifier["output_dimension"]):
+        value = float32(bias[out])
+        for column, current in enumerate(vector):
+            value = float32(value + float32(weights[out * len(vector) + column] * current))
+        logits.append(value)
+    return logits
+
+
+def cross_entropy_score(target: list[float], logits: list[float]) -> float:
+    maximum = max(logits)
+    exp_sum = float32_sum(float32(math.exp(float32(value - maximum))) for value in logits)
+    logsumexp = float32(float32(maximum) + float32(math.log(exp_sum)))
+    weighted = float32_sum(float32(probability * logit) for probability, logit in zip(target, logits))
+    return logsumexp - weighted
+
+
 def dense(values: list[float], weights: list[float], bias: list[float], outputs: int, relu: bool) -> list[float]:
     result = []
     for row in range(outputs):
