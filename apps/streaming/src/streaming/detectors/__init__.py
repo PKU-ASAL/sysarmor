@@ -13,11 +13,13 @@ from .contracts import (
 from .registry import DetectorRegistry
 from .rule_correlation import RuleCorrelationDetector
 from .nodlink.detector import NodlinkDetector
+from .velox.detector import VeloxDetector
 
 DetectorRegistry.register(
     {
         RuleCorrelationDetector.name: RuleCorrelationDetector,
         NodlinkDetector.name: NodlinkDetector,
+        VeloxDetector.name: VeloxDetector,
     }
 )
 
@@ -31,5 +33,6 @@ __all__ = [
     "RequiredInput",
     "RuleCorrelationDetector",
     "NodlinkDetector",
+    "VeloxDetector",
     "StateRequirements",
 ]
