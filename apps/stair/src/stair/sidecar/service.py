@@ -1,27 +1,34 @@
 """STAIR sidecar service.
 
-Holds the current GAS for one active incident and orchestrates the
-Stage-Specialized Agent Planner to produce Structured Response Actions.
+Holds the current GAS for one active incident, plans Structured Response
+Actions (M2), and dispatches them to sysarmor's Response Command API (M3).
 The Incident subscription backend (OpenSearch/Kafka) is wired in a later
-phase; M1+M2 expose ``handle_incident`` and ``plan_one_step``.
+phase.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
+from stair.sidecar.action_mapper import map_action
 from stair.sidecar.incident_to_gas import incident_to_gas
 from stair.sidecar.planner_service import plan_one_step
 
 
 class StairSidecar:
-    """Holds the active incident's GAS state and plans response actions."""
+    """Holds the active incident's GAS state, plans and dispatches actions."""
 
-    def __init__(self, llm: Any = None, execution_settings: dict[str, Any] | None = None) -> None:
+    def __init__(
+        self,
+        llm: Any = None,
+        execution_settings: dict[str, Any] | None = None,
+        dispatcher: Any = None,
+    ) -> None:
         self._gas: Any = None
         self._incident_id: str = ""
         self._llm = llm
         self._execution_settings = execution_settings
+        self._dispatcher = dispatcher
 
     def handle_incident(self, incident: dict[str, Any]) -> Any:
         """Convert an Incident (protojson dict) to GAS and store it as active state."""
@@ -43,6 +50,28 @@ class StairSidecar:
 
     def set_llm(self, llm: Any) -> None:
         self._llm = llm
+
+    def set_dispatcher(self, dispatcher: Any) -> None:
+        self._dispatcher = dispatcher
+
+    def plan_and_dispatch(self, agent_id: str, tenant_id: str = "default") -> dict[str, Any] | None:
+        """Plan one action and dispatch it to sysarmor. Returns the STAIR action with response_id."""
+        action = self.plan_one_step()
+        if action is None or self._dispatcher is None:
+            return action
+        try:
+            response_id = self._dispatcher.dispatch_action(action, agent_id, tenant_id)
+            action["response_id"] = response_id
+        except Exception as exc:
+            action["dispatch_error"] = str(exc)
+        return action
+
+    def map_action(self, stair_action: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Map a STAIR action to sysarmor Command fields (action/capability/args/target/mode)."""
+        action = stair_action if stair_action is not None else self.plan_one_step()
+        if action is None:
+            return {}
+        return map_action(action)
 
     @property
     def gas(self) -> Any:

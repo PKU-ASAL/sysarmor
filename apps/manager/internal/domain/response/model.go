@@ -1,6 +1,7 @@
 package response
 
 import (
+	"encoding/json"
 	"strings"
 	"time"
 
@@ -40,6 +41,8 @@ type Command struct {
 	Mode              string
 	Target            string
 	Reason            string
+	Capability        string
+	Args              json.RawMessage
 	Status            Status
 	Actor             string
 	ApprovalRequired  bool
