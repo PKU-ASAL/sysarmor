@@ -56,6 +56,20 @@ class ResponseDispatcher:
                 command = resp.json()
                 status = str(command.get("status") or "").lower()
                 if status in {"acked", "acknowledged", "completed"}:
-                    return command
+                    return _enrich_with_effect(command)
             time.sleep(interval)
         return {}
+
+
+def _enrich_with_effect(command: dict[str, Any]) -> dict[str, Any]:
+    """Parse effect label from ack message (M5 effect_check writes effect=...)."""
+    message = str(command.get("message") or "")
+    effect = ""
+    for token in message.split():
+        if token.startswith("effect="):
+            effect = token.split("=", 1)[1].strip()
+            break
+    command["effect_label"] = effect
+    command["executed"] = command.get("executed", False)
+    command["accepted"] = command.get("accepted", False)
+    return command
