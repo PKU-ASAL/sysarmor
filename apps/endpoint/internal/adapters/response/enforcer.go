@@ -22,6 +22,7 @@ func NewEnforcer(backend Backend) *Enforcer {
 func (e *Enforcer) Enforce(ctx context.Context, command ports.ResponseExecution) (ports.ResponseExecutionAck, error) {
 	ack, err := e.backend.Enforce(ctx, contract.EnforcementCmd{
 		ID: command.ID, Action: command.Action, Target: command.Target, Reason: command.Reason,
+		Capability: command.Capability, Args: command.Args,
 	})
 	return ports.ResponseExecutionAck{
 		ID: ack.ID, Accepted: ack.Accepted, Unsupported: ack.Unsupported,
