@@ -14,6 +14,38 @@ import sys
 import types
 from typing import Any
 
+# Python <3.10 compat
+if sys.version_info < (3, 10):
+    _ORIG_DC = dataclasses.dataclass
+    def _patched_dc(cls=None, /, **kw):
+        kw.pop("slots", None)
+        if cls is None:
+            return lambda c: _ORIG_DC(c, **kw)
+        return _ORIG_DC(cls, **kw)
+    dataclasses.dataclass = _patched_dc
+
+# Stub pydantic
+if "pydantic" not in sys.modules:
+    _m = types.ModuleType("pydantic")
+    _m.BaseModel = object
+    _m.Field = lambda **kw: None
+    sys.modules["pydantic"] = _m
+
+# Stub numpy
+if "numpy" not in sys.modules:
+    _n = types.ModuleType("numpy")
+    class _FA:
+        def __init__(self, d): self.data = d
+        @property
+        def shape(self): return (0,)
+        def size(self): return 0
+    _n.zeros = lambda *a, **k: _FA([])
+    _n.asarray = lambda d, **k: _FA(d)
+    _n.array = lambda d, **k: _FA(d)
+    _n.float32 = "f32"
+    _n.ndarray = _FA
+    sys.modules["numpy"] = _n
+
 _ORIG_DATACLASS = dataclasses.dataclass
 
 
