@@ -174,6 +174,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="STAIR sidecar runner")
     parser.add_argument("--mock", action="store_true", help="Use mock LLM + mock dispatcher")
     parser.add_argument("--live", action="store_true", help="Use real LLM + real sysarmor dispatcher")
+    parser.add_argument("--kafka", action="store_true", help="Consume Incident events from Kafka (auto-trigger response loop)")
     parser.add_argument("--llm-key", default=os.getenv("RESPONSE_PLANNER_LLM_API_KEY", ""))
     parser.add_argument("--llm-url", default=os.getenv("RESPONSE_PLANNER_LLM_API_BASE_URL", ""))
     parser.add_argument("--llm-model", default=os.getenv("RESPONSE_PLANNER_LLM_MODEL", "deepseek-chat"))
@@ -183,6 +184,9 @@ def main() -> int:
     parser.add_argument("--tenant-id", default="default")
     parser.add_argument("--experience-path", default=os.getenv("EXPERIENCE_STORE_PATH", "/tmp/stair-experience.jsonl"))
     parser.add_argument("--max-steps", type=int, default=6)
+    parser.add_argument("--kafka-brokers", default=os.getenv("SYSARMOR_KAFKA_BROKERS", "10.66.0.21:9092"))
+    parser.add_argument("--kafka-topic", default=os.getenv("SYSARMOR_KAFKA_ARTIFACT_TOPIC", "sysarmor.data.detection.artifact.analyzed.v1"))
+    parser.add_argument("--kafka-group", default="stair-sidecar")
     args = parser.parse_args()
 
     if not args.mock and not args.live:
@@ -232,7 +236,30 @@ def main() -> int:
         experience_bridge=exp_bridge,
     )
 
-    # --- 注入 Incident ---
+    if args.kafka:
+        # --- Kafka 模式：自动消费 Incident，触发响应循环 ---
+        from stair.sidecar.incident_consumer import IncidentConsumer
+        consumer = IncidentConsumer(
+            brokers=args.kafka_brokers,
+            callback=lambda incident: None,
+            topic=args.kafka_topic,
+            group_id=args.kafka_group,
+        )
+        sidecar.set_consumer(consumer)
+        print(f"[STAIR] kafka: brokers={args.kafka_brokers} topic={args.kafka_topic}")
+        print(f"[STAIR] starting Kafka consumer — waiting for Incidents...")
+        print(f"[STAIR] (Ctrl+C to stop)")
+        sidecar.start_consuming(args.agent_id, tenant_id=args.tenant_id)
+        try:
+            import time
+            while True:
+                time.sleep(1)
+        except KeyboardInterrupt:
+            print("\n[STAIR] shutting down...")
+            sidecar.stop_consuming()
+        return 0
+
+    # --- 手动模式：注入测试 Incident 并运行响应循环 ---
     incident = _webshell_incident()
     gas = sidecar.handle_incident(incident)
     print(f"[STAIR] incident: {incident['id']}")

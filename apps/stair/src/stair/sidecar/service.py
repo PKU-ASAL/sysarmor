@@ -26,6 +26,7 @@ class StairSidecar:
         execution_settings: dict[str, Any] | None = None,
         dispatcher: Any = None,
         experience_bridge: ExperienceBridge | None = None,
+        consumer: Any = None,
     ) -> None:
         self._gas: Any = None
         self._incident_id: str = ""
@@ -33,6 +34,7 @@ class StairSidecar:
         self._execution_settings = execution_settings
         self._dispatcher = dispatcher
         self._experience_bridge = experience_bridge
+        self._consumer = consumer
 
     def handle_incident(self, incident: dict[str, Any]) -> Any:
         """Convert an Incident (protojson dict) to GAS and store it as active state."""
@@ -60,6 +62,23 @@ class StairSidecar:
 
     def set_experience_bridge(self, bridge: ExperienceBridge) -> None:
         self._experience_bridge = bridge
+
+    def set_consumer(self, consumer: Any) -> None:
+        self._consumer = consumer
+
+    def start_consuming(self, agent_id: str, tenant_id: str = "default") -> None:
+        """Start the Kafka consumer. Each Incident triggers handle_incident + run_response_loop."""
+        if self._consumer is None:
+            return
+        def _on_incident(incident: dict[str, Any]) -> None:
+            self.handle_incident(incident)
+            self.run_response_loop(agent_id, tenant_id=tenant_id)
+        self._consumer._callback = _on_incident
+        self._consumer.start()
+
+    def stop_consuming(self) -> None:
+        if self._consumer is not None:
+            self._consumer.stop()
 
     def plan_and_dispatch(self, agent_id: str, tenant_id: str = "default") -> dict[str, Any] | None:
         """Plan one action and dispatch it to sysarmor. Returns the STAIR action with response_id."""

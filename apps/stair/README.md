@@ -51,7 +51,7 @@ sysarmor streaming (NODLINK + rule engine)
 ```
 apps/stair/
 ├── pyproject.toml                      # uv + hatchling, Python >=3.10
-├── README.md                           # 本文件
+├── stair.md                           # 本文件
 ├── src/stair/
 │   ├── core/                           # STAIR 核心模块（从 llm4playbook 合并）
 │   │   ├── gas_state.py                #   Graph-as-State：GASState + init_gas
@@ -267,3 +267,14 @@ STAIR 核心模块（`core/`、`resources/`、`experience/`、`scripts/`）从 [
 - `experience/schema.py`：`datetime.UTC` → `timezone.utc`（Python 3.10 兼容）
 
 Sidecar 模块（`sidecar/`）为 sysarmor 新增代码，对接 sysarmor HTTP API 和 proto 契约。
+
+cd apps/stair
+PYTHONPATH=src python3 -c "
+from stair.sidecar.service import StairSidecar
+from stair.core.llm_backend import APIBackend
+
+llm = APIBackend(api_key='sk-EBDraCR7KYw7nTNpOvarrvBzVYaTOiefSrMaR4dkM4VkF1Ea', base_url='http://api.pkuoslab.com:3000/v1', model_name='deepseek-v4-pro')
+sidecar = StairSidecar(llm=llm, dispatcher=..., experience_bridge=...)
+sidecar.handle_incident(incident_json)
+results = sidecar.run_response_loop('agent-a')
+"
