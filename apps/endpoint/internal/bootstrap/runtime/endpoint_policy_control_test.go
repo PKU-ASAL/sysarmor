@@ -42,6 +42,45 @@ func TestManagerDefaultEndpointPolicyPassesStrictPreparation(t *testing.T) {
 	}
 }
 
+func TestManagerDefaultEndpointPolicyInheritsConfiguredAgentScope(t *testing.T) {
+	runner := newEndpointPolicyRunner(t, nil, &healthOnlySensor{})
+	runner.Config.Sensor.Scope = config.RuntimeScope{Type: "container", Selector: "container-a"}
+	runner.wireComponents()
+	policy := policymodel.DefaultManagedPolicy("default")
+	document, err := agentpolicy.EncodeEndpointPolicy(policy.EndpointPolicy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	application := newEndpointPolicyApplication(&runner.policyState, nil, nil)
+	candidate, err := application.PrepareEndpoint(t.Context(), string(document), "managed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	prepared, err := endpointPrepared(candidate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if prepared.intent.ScopeType != "container" || prepared.intent.ScopeSelector != "container-a" {
+		t.Fatalf("manager default policy widened collection scope: got %s/%q", prepared.intent.ScopeType, prepared.intent.ScopeSelector)
+	}
+}
+
+func TestManagerEndpointPolicyCannotWidenConfiguredContainerScope(t *testing.T) {
+	runner := newEndpointPolicyRunner(t, nil, &healthOnlySensor{})
+	runner.Config.Sensor.Scope = config.RuntimeScope{Type: "container", Selector: "container-a"}
+	runner.wireComponents()
+	policy := policymodel.DefaultManagedPolicy("default").EndpointPolicy()
+	policy.Collection.ScopeType = "host"
+	document, err := agentpolicy.EncodeEndpointPolicy(policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	application := newEndpointPolicyApplication(&runner.policyState, nil, nil)
+	if _, err := application.PrepareEndpoint(t.Context(), string(document), "managed"); err == nil || !strings.Contains(err.Error(), "configured agent scope") {
+		t.Fatalf("expected widening policy to be rejected, got %v", err)
+	}
+}
+
 func TestManagerEndpointPolicyPreservesStandaloneSlot(t *testing.T) {
 	store := openEndpointPolicyStore(t)
 	defer store.Close()

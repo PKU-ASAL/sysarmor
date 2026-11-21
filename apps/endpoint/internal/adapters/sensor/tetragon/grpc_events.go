@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"net"
 	"regexp"
 	"strings"
@@ -24,77 +23,7 @@ import (
 const defaultTetragonServerAddress = "unix:///var/run/tetragon/tetragon.sock"
 
 func (b *Backend) subscribeManagedGRPC(ctx context.Context, stopSensor func()) (<-chan contract.EventEnvelope, error) {
-	dialCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	conn, err := dialTetragonGRPC(dialCtx, firstNonEmpty(b.ServerAddress, defaultTetragonServerAddress))
-	if err != nil {
-		b.cleanupSensor(stopSensor)
-		b.setError(err)
-		return nil, err
-	}
-	client := tetragonpb.NewFineGuidanceSensorsClient(conn)
-	b.mu.Lock()
-	intent := b.intent
-	b.mu.Unlock()
-	stream, err := client.GetEvents(ctx, &tetragonpb.GetEventsRequest{AllowList: managedGRPCAllowList(intent)})
-	if err != nil {
-		_ = conn.Close()
-		b.cleanupSensor(stopSensor)
-		b.setError(err)
-		return nil, err
-	}
-
-	b.mu.Lock()
-	b.policyLoaded = true
-	b.running = true
-	b.lastError = ""
-	b.mu.Unlock()
-
-	out := make(chan contract.EventEnvelope)
-	go func() {
-		defer close(out)
-		defer b.setRunning(false)
-		defer b.cleanupSensor(stopSensor)
-		defer func() { b.recordCleanupError(conn.Close()) }()
-		for {
-			resp, err := stream.Recv()
-			if err != nil {
-				if !isBenignGRPCEventSourceError(err) {
-					b.setError(err)
-				}
-				return
-			}
-			events, ok := eventsFromGRPCResponse(resp)
-			if !ok {
-				b.incParseError(fmt.Errorf("unrecognized tetragon grpc event"))
-				continue
-			}
-			rawRef := rawRefForProto(resp)
-			for _, event := range events {
-				if !b.matchesIntentBehavior(event.GetBehavior()) {
-					continue
-				}
-				if !b.matchesScope(event) {
-					continue
-				}
-				if event.RawRef == "" {
-					event.RawRef = rawRef
-				}
-				ev := contract.EventEnvelope{
-					SensorEvent: event,
-					RawRef:      event.GetRawRef(),
-					ReceivedAt:  time.Now().UTC(),
-				}
-				select {
-				case <-ctx.Done():
-					return
-				case out <- ev:
-					b.incEvent(ev.ReceivedAt)
-				}
-			}
-		}
-	}()
-	return out, nil
+	return b.subscribeManagedGRPCDynamic(ctx, stopSensor)
 }
 
 func managedGRPCAllowList(intent contract.CollectionIntent) []*tetragonpb.Filter {

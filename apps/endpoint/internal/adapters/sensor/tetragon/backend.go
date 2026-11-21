@@ -36,6 +36,7 @@ type Backend struct {
 
 	mu                   sync.Mutex
 	intent               contract.CollectionIntent
+	intentChanged        chan struct{}
 	policyLoaded         bool
 	running              bool
 	installed            bool
@@ -65,7 +66,7 @@ func NewBackendWithBundle(policyPath, eventSource, version string, bundle Bundle
 	if version == "" {
 		version = "unknown"
 	}
-	return &Backend{PolicyPath: policyPath, EventSource: eventSource, Version: version, Bundle: bundle}
+	return &Backend{PolicyPath: policyPath, EventSource: eventSource, Version: version, Bundle: bundle, intentChanged: make(chan struct{})}
 }
 
 func NewBackendWithOptions(policyPath, eventSource, version string, bundle BundleConfig, restart ProcessRestartPolicy) *Backend {
@@ -116,6 +117,7 @@ func (b *Backend) Apply(ctx context.Context, intent contract.CollectionIntent) (
 		}
 		b.mu.Lock()
 		b.intent = normalized
+		b.notifyIntentChangedLocked()
 		b.policyLoaded = true
 		b.runtimePolicyApplied = needsTracingPolicy(normalized)
 		b.lastError = ""
@@ -124,6 +126,7 @@ func (b *Backend) Apply(ctx context.Context, intent contract.CollectionIntent) (
 	}
 	b.mu.Lock()
 	b.intent = normalized
+	b.notifyIntentChangedLocked()
 	b.policyLoaded = false
 	b.runtimePolicyApplied = false
 	b.lastError = ""
@@ -132,6 +135,22 @@ func (b *Backend) Apply(ctx context.Context, intent contract.CollectionIntent) (
 		return contract.ApplyResult{State: contract.ApplyStateDeferred}, nil
 	}
 	return contract.ApplyResult{State: contract.ApplyStateApplied}, nil
+}
+
+func (b *Backend) intentSnapshot() (contract.CollectionIntent, <-chan struct{}) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.intentChanged == nil {
+		b.intentChanged = make(chan struct{})
+	}
+	return b.intent, b.intentChanged
+}
+
+func (b *Backend) notifyIntentChangedLocked() {
+	if b.intentChanged != nil {
+		close(b.intentChanged)
+	}
+	b.intentChanged = make(chan struct{})
 }
 
 func (b *Backend) canLiveApply() bool {

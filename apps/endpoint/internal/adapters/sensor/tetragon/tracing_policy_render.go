@@ -48,6 +48,25 @@ func buildTracingPolicy(intent contract.CollectionIntent) []byte {
 			out.WriteString(fmt.Sprintf("%q", family))
 			out.WriteString("\n")
 		}
+		// security_socket_connect receives the remote endpoint as sockaddr; Tetragon exposes destination address and port through SAddr/SPort.
+		for _, address := range mergeFilterStrings(filter.SocketAddrs) {
+			out.WriteString(`      - index: 1
+        operator: "SAddr"
+        values:
+`)
+			out.WriteString("        - ")
+			out.WriteString(fmt.Sprintf("%q", address))
+			out.WriteString("\n")
+		}
+		for _, port := range mergeFilterStrings(filter.SocketPorts) {
+			out.WriteString(`      - index: 1
+        operator: "SPort"
+        values:
+`)
+			out.WriteString("        - ")
+			out.WriteString(fmt.Sprintf("%q", port))
+			out.WriteString("\n")
+		}
 	}
 	fileSelectors := filePermissionSelectors(intent)
 	if len(fileSelectors) > 0 {
