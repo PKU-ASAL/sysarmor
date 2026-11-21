@@ -13,7 +13,7 @@ import (
 
 func TestResponseSignalResolverScopesQueryAndMapsIntent(t *testing.T) {
 	searcher := &responseSignalSearcherStub{documents: []json.RawMessage{json.RawMessage(`{
-		"id":"signal-a","tenant_id":"tenant-a","name":"suspicious shell","labels":{"host":"a"},
+		"id":"signal-a","tenant_id":"tenant-a","agent_id":"agent-a","name":"suspicious shell","labels":{"host":"a"},
 		"entities":[{"kind":"process","key":"process:p1"}],
 		"response_intent":{"response_intent":"contain","recommended_action":"collect","confidence":90,"reason":"high risk"}
 	}`)}}
@@ -31,14 +31,14 @@ func TestResponseSignalResolverScopesQueryAndMapsIntent(t *testing.T) {
 		t.Fatalf("command=%+v", command)
 	}
 	if searcher.request.Index != SignalsReadAlias || searcher.request.Exact["tenant_id"] != "tenant-a" ||
-		searcher.request.Exact["id"] != "signal-a" {
+		searcher.request.Exact["id"] != "signal-a" || searcher.request.Exact["agent_id"] != "agent-a" {
 		t.Fatalf("search request=%+v", searcher.request)
 	}
 }
 
 func TestResponseSignalResolverMapsCamelCaseIntent(t *testing.T) {
 	searcher := &responseSignalSearcherStub{documents: []json.RawMessage{json.RawMessage(`{
-		"id":"signal-a","tenant_id":"tenant-a","name":"suspicious shell",
+		"id":"signal-a","tenant_id":"tenant-a","agent_id":"agent-a","name":"suspicious shell",
 		"responseIntent":{"responseIntent":"contain","recommendedAction":"kill","confidence":80}
 	}`)}}
 	resolver := NewResponseSignalResolver(searcher)
@@ -51,6 +51,20 @@ func TestResponseSignalResolverMapsCamelCaseIntent(t *testing.T) {
 	}
 	if command.Action != "kill" || command.Reason != "signal=signal-a name=suspicious shell response_intent=contain confidence=80" {
 		t.Fatalf("command=%+v", command)
+	}
+}
+
+func TestResponseSignalResolverRejectsSameSignalFromAnotherAgent(t *testing.T) {
+	searcher := &responseSignalSearcherStub{documents: []json.RawMessage{json.RawMessage(`{
+		"id":"signal-a","tenant_id":"tenant-a","agent_id":"agent-b","name":"other agent signal",
+		"response_intent":{"response_intent":"contain","recommended_action":"collect","confidence":90}
+	}`)}}
+	resolver := NewResponseSignalResolver(searcher)
+	_, err := resolver.Resolve(context.Background(), responseSignalRequest(), responseapp.DecisionCommand{
+		SignalID: "signal-a", AgentID: "agent-a",
+	})
+	if failure.KindOf(err) != failure.NotFound {
+		t.Fatalf("kind=%v error=%v", failure.KindOf(err), err)
 	}
 }
 
@@ -67,7 +81,7 @@ func TestResponseSignalResolverReturnsNotFoundForMissingSignal(t *testing.T) {
 
 func TestResponseSignalResolverRejectsSignalWithoutIntent(t *testing.T) {
 	searcher := &responseSignalSearcherStub{documents: []json.RawMessage{
-		json.RawMessage(`{"id":"signal-a","tenant_id":"tenant-a","name":"suspicious shell"}`),
+		json.RawMessage(`{"id":"signal-a","tenant_id":"tenant-a","agent_id":"agent-a","name":"suspicious shell"}`),
 	}}
 	resolver := NewResponseSignalResolver(searcher)
 
