@@ -1,0 +1,18 @@
+{
+  "api_version": "sysarmor.content/v1",
+  "kind": "contextset",
+  "metadata": {
+    "id": "ctx:web-runtime-binaries-windows",
+    "version": "2026.11.14.1"
+  },
+  "spec": {
+    "value_type": "process_binary_name",
+    "values": [
+      "java",
+      "prunsrv",
+      "tomcat",
+      "tomcat9",
+      "tomcat10"
+    ]
+  }
+}

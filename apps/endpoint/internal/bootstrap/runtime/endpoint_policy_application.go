@@ -95,9 +95,12 @@ func (a *endpointPolicyApplication) prepare(endpoint policymodel.EndpointPolicy,
 		return nil, err
 	}
 	if err := applyCollectionScope(&collection, applicationpolicy.CollectionScope{}, a.policy.config.Sensor); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("apply configured agent scope to endpoint policy: %w", err)
 	}
 	endpoint.Collection = collection
+	if err := applyCollectionScope(&collection, applicationpolicy.CollectionScope{}, a.policy.config.Sensor); err != nil {
+		return nil, err
+	}
 	intent, err := agentpolicy.CollectionPolicyIntent(collection)
 	if err != nil {
 		return nil, err
@@ -273,7 +276,7 @@ func (a *endpointPolicyApplication) ActivateEndpoint(candidate applicationpolicy
 	a.policy.setDetection(prepared.detection)
 	a.policy.setDetectionStatus(prepared.policy, prepared.report, a.policy.contentStore().Snapshot())
 	a.policy.setEffectiveTelemetry(prepared.telemetry)
-	if a.batcher != nil && prepared.source == applicationpolicy.SourceStandalone {
+	if a.batcher != nil {
 		a.batcher.Reconfigure(telemetryadapter.BatchSettings{
 			MaxItems: prepared.telemetry.MaxBatchItems, MaxBytes: prepared.telemetry.MaxBatchBytes,
 			FlushInterval: prepared.telemetry.FlushInterval,

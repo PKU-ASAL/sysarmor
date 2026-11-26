@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"syscall"
 )
 
 type CapacityResult struct {
@@ -90,11 +89,10 @@ func (s *Store) overCapacity() (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	var stat syscall.Statfs_t
-	if err := syscall.Statfs(s.rootDir, &stat); err != nil {
+	free, err := filesystemFreeBytes(s.rootDir)
+	if err != nil {
 		return false, err
 	}
-	free := int64(stat.Bavail) * int64(stat.Bsize)
 	return bytes > s.opts.MaxBytes || free < s.opts.MinFreeBytes, nil
 }
 

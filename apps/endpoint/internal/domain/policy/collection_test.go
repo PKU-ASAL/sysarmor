@@ -81,6 +81,28 @@ func TestCompileCollectionIntentPreservesRequestedSelectors(t *testing.T) {
 	}
 }
 
+func TestCompileCollectionIntentSupportsNetworkAcceptSelectors(t *testing.T) {
+	intent, err := CompileCollectionIntent(CollectionPolicy{
+		BehaviorSpecs: []BehaviorPolicy{{ID: "network.accept", Selectors: BehaviorSelectors{
+			Process: ProcessSelector{BinaryPrefixes: []string{"lsass"}},
+			Socket:  SocketSelector{Ports: []string{"389", "445"}},
+		}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(intent.Behaviors) != 1 || intent.Behaviors[0] != "network.accept" {
+		t.Fatalf("compiled behaviors = %v", intent.Behaviors)
+	}
+	if len(intent.BehaviorFilters) != 1 {
+		t.Fatalf("compiled behavior filters = %+v", intent.BehaviorFilters)
+	}
+	filter := intent.BehaviorFilters[0]
+	if filter.Behavior != "network.accept" || len(filter.BinaryPrefixes) != 1 || len(filter.SocketPorts) != 2 {
+		t.Fatalf("network.accept selectors were discarded: %+v", filter)
+	}
+}
+
 func TestNormalizeCollectionDropsEmptyBehaviorSpecs(t *testing.T) {
 	policy := NormalizeCollection(CollectionPolicy{BehaviorSpecs: []BehaviorPolicy{{ID: " "}, {ID: "file.write"}}})
 	if len(policy.BehaviorSpecs) != 1 || policy.BehaviorSpecs[0].ID != "file.write" {

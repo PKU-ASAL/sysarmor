@@ -61,7 +61,7 @@ func (delivery *Delivery) DeliverAvailable(ctx context.Context, scope DeliverySc
 	if err != nil {
 		return err
 	}
-	batches, err := delivery.spool.Read(ctx, scope.EnrollmentEpoch, scope.FromSequence, 1000)
+	batches, err := delivery.spool.Read(ctx, scope.EnrollmentEpoch, scope.FromSequence, checkpoint, 1000)
 	if err != nil {
 		return err
 	}

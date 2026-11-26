@@ -9,7 +9,7 @@ import (
 func (r *policyRuntime) policyController(runtime sensorruntime.Runtime, batcher *telemetryadapter.Batcher) *agentcontrol.ApplicationPolicyController {
 	applications := PolicyApplications{
 		StandaloneEndpoint: newEndpointPolicyApplication(r, runtime, batcher),
-		ManagedEndpoint:    newEndpointPolicyApplication(r, runtime, nil),
+		ManagedEndpoint:    newEndpointPolicyApplication(r, runtime, batcher),
 		Collection:         newCollectionPolicyApplication(r, runtime),
 		Detection:          newDetectionPolicyApplication(r),
 		Telemetry:          newTelemetryPolicyApplication(r, batcher),

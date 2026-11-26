@@ -45,6 +45,13 @@ func TestBatchTransmitterPreservesAckWhenTransportReturnsError(t *testing.T) {
 	}
 }
 
+func TestBatchTransmitterReportsTransportErrorWhenAckIsMissing(t *testing.T) {
+	result, err := (batchTransmitter{appender: transportErrorAppender{}}).Send(t.Context(), &dataplanev1.DataBatch{})
+	if err == nil || result.Message != "grpc stream closed before ack" {
+		t.Fatalf("result=%+v err=%v", result, err)
+	}
+}
+
 func TestSendResultMapsCommittedAckVariants(t *testing.T) {
 	tests := []struct {
 		name string
@@ -106,4 +113,10 @@ type missingAckAppender struct{}
 
 func (missingAckAppender) SendBatch(*dataplanev1.DataBatch) (*dataplanev1.DataAck, error) {
 	return nil, nil
+}
+
+type transportErrorAppender struct{}
+
+func (transportErrorAppender) SendBatch(*dataplanev1.DataBatch) (*dataplanev1.DataAck, error) {
+	return nil, errors.New("grpc stream closed before ack")
 }

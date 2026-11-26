@@ -149,7 +149,11 @@ func (r *Coordinator) startDataPlane(ctx context.Context, startup runtimeStartup
 		local.onCommit = bus.PublishBatch
 	}
 	builder := r.telemetryState.newBatchBuilder()
-	batcher := telemetryadapter.NewBatcher(builder.NewBatch, startup.telemetry.MaxBatchItems, startup.telemetry.FlushInterval, r.Config.Local.Export.MaxInflight*64, startup.telemetry.MaxBatchBytes)
+	queueCapacity := r.Config.Local.Export.QueueCapacityBatches
+	if queueCapacity == 0 {
+		queueCapacity = r.Config.Local.Export.MaxInflight * 64
+	}
+	batcher := telemetryadapter.NewBatcher(builder.NewBatch, startup.telemetry.MaxBatchItems, startup.telemetry.FlushInterval, queueCapacity, startup.telemetry.MaxBatchBytes)
 	r.telemetryState.telemetryBatcher = batcher
 	sender := telemetryadapter.NewRuntimeSender(batcher, appender, r.Config.Local.Export.RetryInitial, r.Config.Local.Export.RetryMax)
 	localControl := localControlRuntime{

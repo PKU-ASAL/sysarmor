@@ -55,6 +55,11 @@ func searchIndex(index domaintelemetry.Index) string {
 func searchExactFields(values map[string]string) map[string]string {
 	result := make(map[string]string, len(values)+1)
 	for field, value := range values {
+		// The public search schema exposes agent.id, while projected telemetry
+		// documents persist the same identity as the root-level agent_id field.
+		if field == "agent.id" {
+			field = "agent_id"
+		}
 		if field != "@timestamp" && field != "tenant_id" {
 			field += ".keyword"
 		}

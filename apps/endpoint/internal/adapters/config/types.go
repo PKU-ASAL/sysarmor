@@ -34,7 +34,7 @@ type LocalStorageConfig struct {
 
 type LocalExportConfig struct {
 	RetryInitial, RetryMax, RequestTimeout time.Duration
-	MaxInflight                            int
+	MaxInflight, QueueCapacityBatches      int
 	WireCompression                        string
 }
 
@@ -54,7 +54,7 @@ type SensorConfig struct {
 	ProcessCacheSize, DataCacheSize, EventQueueSize        int
 	RBQueueSize, BTFPath, BPFFSPath                        string
 	RequireBTF, RequireBPFFS                               bool
-	PolicyPath, EventSource                                string
+	PolicyPath, EventSource, ETWDirectory                  string
 	Scope                                                  RuntimeScope
 	FakeStartupEvents                                      int
 	ObserveOnly                                            bool

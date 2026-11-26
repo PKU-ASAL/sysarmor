@@ -1,0 +1,84 @@
+{
+  "api_version": "sysarmor.content/v1",
+  "kind": "rulepack",
+  "metadata": {
+    "id": "rulepack:cep-endpoint-windows",
+    "version": "2026.11.14.1"
+  },
+  "spec": {
+    "rulesets": [
+      {
+        "id": "ruleset:cep-endpoint",
+        "version": "v1",
+        "rules": [
+          {
+            "rule_id": "windows_web_runtime_spawns_shell",
+            "version": 1,
+            "severity": "high",
+            "runtime": {
+              "type": "sequence",
+              "sequence": {
+                "within": "30s",
+                "by": [
+                  "lineage_id"
+                ],
+                "steps": [
+                  {
+                    "id": "runtime",
+                    "event": "process.exec",
+                    "conditions": [
+                      {
+                        "field": "process.binary_name",
+                        "op": "in",
+                        "ref": "ctx:web-runtime-binaries-windows"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "shell",
+                    "event": "process.exec",
+                    "conditions": [
+                      {
+                        "field": "process.binary_name",
+                        "op": "in",
+                        "ref": "ctx:shell-binaries-windows"
+                      },
+                      {
+                        "field": "parent.stable_id",
+                        "op": "same_as",
+                        "step": "runtime",
+                        "step_field": "process.stable_id"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            "requires": {
+              "events": [
+                {
+                  "behavior": "process.exec",
+                  "fields": [
+                    "process.binary",
+                    "process.stable_id",
+                    "parent.stable_id",
+                    "lineage_id"
+                  ]
+                }
+              ],
+              "context": {
+                "required": [
+                  "ctx:web-runtime-binaries-windows",
+                  "ctx:shell-binaries-windows"
+                ]
+              }
+            },
+            "output": {
+              "stage": "candidate"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

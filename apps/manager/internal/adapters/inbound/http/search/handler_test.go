@@ -2,10 +2,12 @@ package search
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	managerapp "github.com/sysarmor/sysarmor-next-project/apps/manager/internal/application/manager"
 	telemetryapp "github.com/sysarmor/sysarmor-next-project/apps/manager/internal/application/manager/telemetry"
@@ -53,5 +55,26 @@ func searchResolver(t *testing.T) RequestContextResolver {
 	return func(*http.Request) (managerapp.RequestContext, error) {
 		return managerapp.RequestContext{Actor: tenant.Actor{Subject: "viewer-a", TenantID: tenantID,
 			Roles: tenant.NewRoleSet(tenant.RoleViewer)}}, nil
+	}
+}
+
+func TestDocumentMatchesAgentIDPublicFieldAgainstProjectedRootField(t *testing.T) {
+	doc := map[string]any{"agent_id": "agent-a"}
+	if !documentMatchesExact(doc, map[string]string{"agent.id": "agent-a"}) {
+		t.Fatal("agent.id should match the projected agent_id field")
+	}
+	if documentMatchesExact(doc, map[string]string{"agent.id": "agent-b"}) {
+		t.Fatal("agent.id must not match a different projected agent_id")
+	}
+}
+
+func TestDocumentTimeFallsBackToObservedNanoseconds(t *testing.T) {
+	doc, ok := decodeRawDocument(json.RawMessage(`{"observed_at_unix_nano":1795703934989864192}`))
+	if !ok {
+		t.Fatal("decodeRawDocument() failed")
+	}
+	want := time.Date(2026, time.November, 26, 14, 38, 54, 989864192, time.UTC)
+	if got := documentTime(doc, "@timestamp"); !got.Equal(want) {
+		t.Fatalf("documentTime() = %s, want %s", got, want)
 	}
 }

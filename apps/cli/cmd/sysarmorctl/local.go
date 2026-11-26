@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"runtime"
 	"strings"
 	"time"
 
@@ -21,6 +22,9 @@ import (
 func defaultAgentSock() string {
 	if v := strings.TrimSpace(os.Getenv("SYSARMOR_AGENT_SOCK")); v != "" {
 		return v
+	}
+	if runtime.GOOS == "windows" {
+		return "tcp://127.0.0.1:19443"
 	}
 	return "/run/sysarmor/agent/control.sock"
 }
@@ -66,13 +70,7 @@ func streamLocalAgent(socketPath string, args []string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), commandTimeout(args, 5*time.Second))
 	defer cancel()
-	conn, err := grpc.DialContext(ctx, "unix://"+socketPath,
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
-		grpc.WithContextDialer(func(ctx context.Context, addr string) (net.Conn, error) {
-			return (&net.Dialer{}).DialContext(ctx, "unix", socketPath)
-		}),
-		grpc.WithBlock(),
-	)
+	conn, err := dialLocalAgent(ctx, socketPath)
 	if err != nil {
 		return err
 	}
@@ -126,13 +124,7 @@ func queryLocalAgentWithManager(socketPath, managerURL string, args []string) ([
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), commandTimeout(args, 5*time.Second))
 	defer cancel()
-	conn, err := grpc.DialContext(ctx, "unix://"+socketPath,
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
-		grpc.WithContextDialer(func(ctx context.Context, addr string) (net.Conn, error) {
-			return (&net.Dialer{}).DialContext(ctx, "unix", socketPath)
-		}),
-		grpc.WithBlock(),
-	)
+	conn, err := dialLocalAgent(ctx, socketPath)
 	if err != nil {
 		return nil, err
 	}
@@ -483,4 +475,19 @@ func uniqueSignalEventRefs(frame *controlplanev1.SignalFrame) []string {
 		out = append(out, ref)
 	}
 	return out
+}
+
+func dialLocalAgent(ctx context.Context, socketPath string) (*grpc.ClientConn, error) {
+	network, address, target := "unix", socketPath, "unix://"+socketPath
+	if strings.HasPrefix(socketPath, "tcp://") {
+		network, address = "tcp", strings.TrimPrefix(socketPath, "tcp://")
+		target = "passthrough:///" + address
+	}
+	return grpc.DialContext(ctx, target,
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, network, address)
+		}),
+		grpc.WithBlock(),
+	)
 }
