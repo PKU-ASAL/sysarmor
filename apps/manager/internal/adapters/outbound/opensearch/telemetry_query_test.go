@@ -87,6 +87,19 @@ func TestTelemetryReaderSummarizesTenantIncidents(t *testing.T) {
 	}
 }
 
+func TestTelemetrySearchReaderMapsPublicEventIDToProjectedRootID(t *testing.T) {
+	searcher := &telemetryQuerySearcherStub{documents: []json.RawMessage{
+		json.RawMessage(`{"id":"event-provider-probe-1","tenant_id":"tenant-a"}`),
+	}}
+	reader := NewTelemetryReader(searcher)
+	result, err := reader.Search(context.Background(), tenant.ID("tenant-a"), ports.TelemetrySearchFilter{
+		Index: domaintelemetry.IndexEvents, Exact: map[string]string{"event.id": "event-provider-probe-1"}, Limit: 10,
+	})
+	if err != nil || len(result) != 1 || searcher.request.Exact["id"] != "event-provider-probe-1" {
+		t.Fatalf("result=%+v request=%+v error=%v", result, searcher.request, err)
+	}
+}
+
 func TestTelemetrySearchReaderMapsFieldsAndFiltersTenant(t *testing.T) {
 	searcher := &telemetryQuerySearcherStub{documents: []json.RawMessage{
 		json.RawMessage(`{"id":"event-a","tenant_id":"tenant-a"}`),

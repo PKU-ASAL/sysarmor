@@ -50,6 +50,7 @@ func (handler *Handler) resolve(writer http.ResponseWriter, request *http.Reques
 var telemetrySearchFields = []searchFieldResponse{
 	{Name: "@timestamp", Type: "date", Searchable: true, Aggregatable: true},
 	{Name: "agent.id", Type: "keyword", Searchable: true, Aggregatable: true},
+	{Name: "event.id", Type: "keyword", Searchable: true, Aggregatable: true},
 	{Name: "event.action", Type: "keyword", Searchable: true, Aggregatable: true},
 	{Name: "event.kind", Type: "keyword", Searchable: true, Aggregatable: true},
 	{Name: "event.severity", Type: "keyword", Searchable: true, Aggregatable: true},
@@ -284,7 +285,11 @@ func decodeRawDocument(raw json.RawMessage) (map[string]any, bool) {
 
 func documentMatchesExact(doc map[string]any, exact map[string]string) bool {
 	for field, want := range exact {
-		if got := strings.TrimSpace(documentString(doc, field)); !strings.EqualFold(got, want) {
+		got := strings.TrimSpace(documentString(doc, field))
+		if got == "" && field == "event.id" {
+			got = documentString(doc, "id")
+		}
+		if !strings.EqualFold(strings.TrimSpace(got), want) {
 			return false
 		}
 	}
@@ -333,9 +338,14 @@ func telemetryRowFromDocument(doc telemetryDocument) telemetrySearchRow {
 
 func telemetrySource(doc map[string]any) map[string]any {
 	source := map[string]any{}
-	for _, field := range []string{"event.kind", "host.name", "event.summary", "event.tactic", "event.severity"} {
+	for _, field := range []string{"event.id", "event.kind", "host.name", "event.summary", "event.tactic", "event.severity"} {
 		if value := documentString(doc, field); value != "" {
 			source[field] = value
+		}
+	}
+	if _, exists := source["event.id"]; !exists {
+		if id := documentString(doc, "id"); id != "" {
+			source["event.id"] = id
 		}
 	}
 	return source
