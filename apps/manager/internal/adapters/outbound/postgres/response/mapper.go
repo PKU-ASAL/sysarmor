@@ -22,6 +22,8 @@ type commandDocument struct {
 	Mode              string             `json:"mode"`
 	Target            string             `json:"target,omitempty"`
 	Reason            string             `json:"reason,omitempty"`
+	Capability        string             `json:"capability,omitempty"`
+	Args              json.RawMessage    `json:"args,omitempty"`
 	Status            string             `json:"status"`
 	Actor             string             `json:"actor,omitempty"`
 	ApprovalRequired  bool               `json:"approval_required,omitempty"`
@@ -69,7 +71,8 @@ func encodeCommand(value domainresponse.Command) ([]byte, error) {
 		ResponseID: value.ID, TenantID: value.TenantID.String(), AgentID: value.AgentID,
 		PolicyID: value.PolicyID, PolicyVersion: value.PolicyVersion, SignalID: value.SignalID, Labels: value.Labels,
 		Scope: scopeDocument{value.Scope.Type, value.Scope.Selector}, Action: value.Action, Mode: value.Mode,
-		Target: value.Target, Reason: value.Reason, Status: string(value.Status), Actor: value.Actor,
+		Target: value.Target, Reason: value.Reason, Capability: value.Capability, Args: value.Args,
+		Status: string(value.Status), Actor: value.Actor,
 		ApprovalRequired: value.ApprovalRequired, ApprovalStatus: string(value.ApprovalStatus),
 		ApprovalThreshold: value.ApprovalThreshold, ApprovalRoles: value.ApprovalRoles, Approvals: approvals,
 		ApprovedBy: value.ApprovedBy, ApprovedAt: value.ApprovedAt, CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt,
@@ -95,6 +98,7 @@ func decodeCommand(raw []byte, ackRaw []byte) (domainresponse.Command, error) {
 		PolicyVersion: document.PolicyVersion, SignalID: document.SignalID, Labels: document.Labels,
 		Scope:  domainresponse.Scope{Type: document.Scope.Type, Selector: document.Scope.Selector},
 		Action: document.Action, Mode: document.Mode, Target: document.Target, Reason: document.Reason,
+		Capability: document.Capability, Args: document.Args,
 		Status: domainresponse.Status(document.Status), Actor: document.Actor, ApprovalRequired: document.ApprovalRequired,
 		ApprovalStatus: domainresponse.ApprovalState(document.ApprovalStatus), ApprovalThreshold: document.ApprovalThreshold,
 		ApprovalRoles: document.ApprovalRoles, Approvals: approvals, ApprovedBy: document.ApprovedBy,

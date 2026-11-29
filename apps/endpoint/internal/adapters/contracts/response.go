@@ -22,6 +22,8 @@ type responseCommandWire struct {
 	Mode              string                 `json:"mode"`
 	Target            string                 `json:"target,omitempty"`
 	Reason            string                 `json:"reason,omitempty"`
+	Capability        string                 `json:"capability,omitempty"`
+	Args              json.RawMessage        `json:"args,omitempty"`
 	Status            string                 `json:"status"`
 	Actor             string                 `json:"actor,omitempty"`
 	ApprovalRequired  bool                   `json:"approval_required,omitempty"`
@@ -110,7 +112,8 @@ func domainResponseCommand(wire responseCommandWire) domainresponse.Command {
 		Labels: cloneLabels(wire.Labels),
 		Scope:  domainresponse.Scope{Type: wire.Scope.Type, Selector: wire.Scope.Selector},
 		Action: wire.Action, Mode: domainresponse.Mode(wire.Mode), Target: wire.Target,
-		Reason: wire.Reason, Status: wire.Status, Actor: wire.Actor,
+		Reason: wire.Reason, Capability: wire.Capability, Args: wire.Args,
+		Status: wire.Status, Actor: wire.Actor,
 		ApprovalRequired: wire.ApprovalRequired, ApprovalStatus: wire.ApprovalStatus,
 		ApprovalThreshold: wire.ApprovalThreshold, ApprovalRoles: cloneStrings(wire.ApprovalRoles),
 		ApprovedBy: wire.ApprovedBy, ApprovedAt: wire.ApprovedAt,
@@ -132,7 +135,8 @@ func wireResponseCommand(command domainresponse.Command) responseCommandWire {
 		Labels: cloneLabels(command.Labels),
 		Scope:  responseScopeWire{Type: command.Scope.Type, Selector: command.Scope.Selector},
 		Action: command.Action, Mode: string(command.Mode), Target: command.Target,
-		Reason: command.Reason, Status: command.Status, Actor: command.Actor,
+		Reason: command.Reason, Capability: command.Capability, Args: command.Args,
+		Status: command.Status, Actor: command.Actor,
 		ApprovalRequired: command.ApprovalRequired, ApprovalStatus: command.ApprovalStatus,
 		ApprovalThreshold: command.ApprovalThreshold, ApprovalRoles: cloneStrings(command.ApprovalRoles),
 		ApprovedBy: command.ApprovedBy, ApprovedAt: command.ApprovedAt,

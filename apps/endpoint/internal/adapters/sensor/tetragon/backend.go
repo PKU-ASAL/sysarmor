@@ -191,6 +191,36 @@ func (b *Backend) prepareBundle() (BundleVerification, error) {
 	return VerifyBundle(b.Bundle)
 }
 
-func (b *Backend) Enforce(_ context.Context, cmd contract.EnforcementCmd) (contract.EnforcementAck, error) {
-	return contract.UnsupportedAck(cmd, "tetragon backend is observe-only in v2"), nil
+func (b *Backend) Enforce(ctx context.Context, cmd contract.EnforcementCmd) (contract.EnforcementAck, error) {
+	if !supportedEnforceCapabilities[cmd.Capability] {
+		return contract.UnsupportedAck(cmd, fmt.Sprintf("tetragon backend does not support capability: %s", cmd.Capability)), nil
+	}
+	policy, err := buildEnforcementPolicy(cmd.Capability, cmd.Args)
+	if err != nil {
+		return contract.UnsupportedAck(cmd, fmt.Sprintf("build enforcement policy: %v", err)), nil
+	}
+	dir := filepath.Dir(b.PolicyPath)
+	if dir == "." || dir == "" {
+		dir = os.TempDir()
+	}
+	policyName := enforcePolicyName(cmd.Capability, cmd.ID)
+	path := filepath.Join(dir, policyName)
+	if err := os.WriteFile(path, policy, 0o644); err != nil {
+		return contract.EnforcementAck{ID: cmd.ID, Accepted: false, Message: fmt.Sprintf("write policy: %v", err)}, err
+	}
+	if err := b.applyTracingPolicy(ctx, path); err != nil {
+		return contract.EnforcementAck{ID: cmd.ID, Accepted: false, Message: fmt.Sprintf("apply policy: %v", err)}, err
+	}
+	return contract.EnforcementAck{
+		ID: cmd.ID, Accepted: true,
+		Message: fmt.Sprintf("enforcement policy applied: %s", policyName),
+	}, nil
+}
+
+func enforcePolicyName(capability, commandID string) string {
+	short := commandID
+	if len(short) > 8 {
+		short = short[:8]
+	}
+	return fmt.Sprintf("stair-enforce-%s-%s.yaml", capability, short)
 }
