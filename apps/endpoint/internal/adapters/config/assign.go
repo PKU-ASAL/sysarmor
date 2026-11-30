@@ -225,6 +225,15 @@ func assign(cfg *Config, section, key, value string) error {
 		default:
 			return unknown(section, key)
 		}
+	case "response":
+		switch key {
+		case "script_dir":
+			cfg.Response.ScriptDir = value
+		case "python_bin":
+			cfg.Response.PythonBin = value
+		default:
+			return unknown(section, key)
+		}
 	case "resource":
 		switch key {
 		case "max_active_cep_groups":
