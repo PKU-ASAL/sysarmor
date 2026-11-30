@@ -95,7 +95,7 @@ class IncidentConsumer:
         incident_dict = MessageToDict(
             incident,
             preserving_proto_field_name=False,
-            including_default_value_fields=False,
+            always_print_fields_with_no_presence=False,
         )
         logger.info("Incident received: id=%s severity=%d", incident_dict.get("id", ""), incident_dict.get("severity", 0))
         try:
