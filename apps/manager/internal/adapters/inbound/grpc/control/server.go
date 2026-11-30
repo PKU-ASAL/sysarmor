@@ -201,7 +201,12 @@ func mapReply(request *controlplanev1.ControlFrame, reply ports.ControlFrame) (*
 			return nil, fmt.Errorf("response command payload is invalid")
 		}
 		frame.ResponseCommand = &controlplanev1.ResponseCommand{}
-		if err := protojson.Unmarshal(message.Document, frame.ResponseCommand); err != nil {
+		// The stored document carries fields beyond the proto schema (for
+		// example the stair capability/args extension); those travel inside
+		// RawJson for the agent-side contract decoder, so drop unknown proto
+		// fields here instead of failing the control channel.
+		decoder := protojson.UnmarshalOptions{DiscardUnknown: true}
+		if err := decoder.Unmarshal(message.Document, frame.ResponseCommand); err != nil {
 			return nil, fmt.Errorf("decode response command: %w", err)
 		}
 		frame.ResponseCommand.RawJson = string(message.Document)
