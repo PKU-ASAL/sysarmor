@@ -195,7 +195,7 @@ func (b *Backend) Enforce(ctx context.Context, cmd contract.EnforcementCmd) (con
 	if !supportedEnforceCapabilities[cmd.Capability] {
 		return contract.UnsupportedAck(cmd, fmt.Sprintf("tetragon backend does not support capability: %s", cmd.Capability)), nil
 	}
-	policy, err := buildEnforcementPolicy(cmd.Capability, cmd.Args)
+	policy, err := buildEnforcementPolicy(cmd.Capability, cmd.Args, cmd.ID)
 	if err != nil {
 		return contract.UnsupportedAck(cmd, fmt.Sprintf("build enforcement policy: %v", err)), nil
 	}

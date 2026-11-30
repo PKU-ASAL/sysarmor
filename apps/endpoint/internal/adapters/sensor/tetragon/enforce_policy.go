@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
+	"time"
 )
 
 var supportedEnforceCapabilities = map[string]bool{
@@ -22,21 +24,35 @@ type isolateNetworkArgs struct {
 	BlockIPs []string `json:"block_ips"`
 }
 
-func buildEnforcementPolicy(capability string, args json.RawMessage) ([]byte, error) {
+func buildEnforcementPolicy(capability string, args json.RawMessage, commandID string) ([]byte, error) {
 	if !supportedEnforceCapabilities[capability] {
 		return nil, fmt.Errorf("unsupported enforcement capability: %s", capability)
 	}
 	switch capability {
 	case "kill_process", "terminate_user_sessions":
-		return buildKillProcessPolicy(args)
+		return buildKillProcessPolicy(args, commandID)
 	case "isolate_host_network", "deploy_host_firewall_policy":
-		return buildNetworkBlockPolicy(args)
+		return buildNetworkBlockPolicy(args, commandID)
 	default:
 		return nil, fmt.Errorf("unsupported enforcement capability: %s", capability)
 	}
 }
 
-func buildKillProcessPolicy(args json.RawMessage) ([]byte, error) {
+// uniqueEnforceName makes the in-Tetragon policy name unique per response
+// command so repeated enforcement for the same capability with different
+// arguments can coexist instead of colliding on a fixed name.
+func uniqueEnforceName(prefix, commandID string) string {
+	short := commandID
+	if len(short) > 8 {
+		short = short[:8]
+	}
+	if short == "" {
+		short = fmt.Sprintf("%d", time.Now().UnixNano())
+	}
+	return "stair-enforce-" + prefix + "-" + short
+}
+
+func buildKillProcessPolicy(args json.RawMessage, commandID string) ([]byte, error) {
 	var parsed killProcessArgs
 	if err := json.Unmarshal(args, &parsed); err != nil {
 		return nil, fmt.Errorf("parse kill_process args: %w", err)
@@ -49,7 +65,7 @@ func buildKillProcessPolicy(args json.RawMessage) ([]byte, error) {
 	out.WriteString("apiVersion: cilium.io/v1alpha1\n")
 	out.WriteString("kind: TracingPolicy\n")
 	out.WriteString("metadata:\n")
-	out.WriteString("  name: \"stair-enforce-kill-process\"\n")
+	out.WriteString("  name: " + strconv.Quote(uniqueEnforceName("kill-process", commandID)) + "\n")
 	out.WriteString("spec:\n")
 	out.WriteString("  kprobes:\n")
 	out.WriteString(`  - call: "sys_execve"
@@ -71,7 +87,7 @@ func buildKillProcessPolicy(args json.RawMessage) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
-func buildNetworkBlockPolicy(args json.RawMessage) ([]byte, error) {
+func buildNetworkBlockPolicy(args json.RawMessage, commandID string) ([]byte, error) {
 	var parsed isolateNetworkArgs
 	if err := json.Unmarshal(args, &parsed); err != nil {
 		return nil, fmt.Errorf("parse isolate_host_network args: %w", err)
@@ -84,7 +100,7 @@ func buildNetworkBlockPolicy(args json.RawMessage) ([]byte, error) {
 	out.WriteString("apiVersion: cilium.io/v1alpha1\n")
 	out.WriteString("kind: TracingPolicy\n")
 	out.WriteString("metadata:\n")
-	out.WriteString("  name: \"stair-enforce-network-block\"\n")
+	out.WriteString("  name: " + strconv.Quote(uniqueEnforceName("network-block", commandID)) + "\n")
 	out.WriteString("spec:\n")
 	out.WriteString("  kprobes:\n")
 	out.WriteString(`  - call: "security_socket_connect"

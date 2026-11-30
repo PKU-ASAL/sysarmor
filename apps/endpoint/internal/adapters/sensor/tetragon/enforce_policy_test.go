@@ -10,7 +10,7 @@ import (
 
 func TestBuildKillProcessPolicy(t *testing.T) {
 	args, _ := json.Marshal(map[string]any{"process_names": []string{"/tmp/backupd", "/tmp/payload.sh"}})
-	policy, err := buildEnforcementPolicy("kill_process", args)
+	policy, err := buildEnforcementPolicy("kill_process", args, "test-cmd")
 	if err != nil {
 		t.Fatalf("buildEnforcementPolicy: %v", err)
 	}
@@ -31,7 +31,7 @@ func TestBuildKillProcessPolicy(t *testing.T) {
 
 func TestBuildNetworkBlockPolicy(t *testing.T) {
 	args, _ := json.Marshal(map[string]any{"block_ips": []string{"10.0.0.5", "192.168.1.100"}})
-	policy, err := buildEnforcementPolicy("isolate_host_network", args)
+	policy, err := buildEnforcementPolicy("isolate_host_network", args, "test-cmd")
 	if err != nil {
 		t.Fatalf("buildEnforcementPolicy: %v", err)
 	}
@@ -49,7 +49,7 @@ func TestBuildNetworkBlockPolicy(t *testing.T) {
 
 func TestUnsupportedCapability(t *testing.T) {
 	args, _ := json.Marshal(map[string]any{})
-	_, err := buildEnforcementPolicy("delete_file", args)
+	_, err := buildEnforcementPolicy("delete_file", args, "test-cmd")
 	if err == nil {
 		t.Error("expected error for unsupported capability")
 	}
@@ -57,7 +57,7 @@ func TestUnsupportedCapability(t *testing.T) {
 
 func TestKillProcessMissingArgs(t *testing.T) {
 	args, _ := json.Marshal(map[string]any{})
-	_, err := buildEnforcementPolicy("kill_process", args)
+	_, err := buildEnforcementPolicy("kill_process", args, "test-cmd")
 	if err == nil {
 		t.Error("expected error for missing process_names")
 	}
