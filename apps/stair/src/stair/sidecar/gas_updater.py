@@ -19,12 +19,44 @@ def update_gas(
     ack: dict[str, Any],
     effect_label: str = "",
 ) -> GASState:
-    """Apply execution feedback to GAS and return the updated state."""
+    """Apply execution feedback to GAS and return the updated state.
+
+    Phase progression: the sidecar has no separate PhaseJudge, so a phase is
+    judged complete here when an action planned for that phase executed
+    effectively (accepted + executed + not marked ineffective). Failed or
+    dud actions keep the phase open for retry, and apply_action_delta
+    advances current_phase / remaining accordingly.
+    """
     action_result = _build_action_result(action, ack, effect_label)
     delta = infer_delta_from_action_result(action_result, gas)
     if not delta:
         return gas
+    if _phase_goal_met(action, ack, effect_label):
+        stage = _canonical_phase(action.get("stage") or gas.current_phase)
+        completed = list(delta.get("completed_phases") or [])
+        if stage and stage not in completed:
+            completed.append(stage)
+            delta["completed_phases"] = completed
     return gas.apply_action_delta(delta)
+
+
+def _phase_goal_met(action: dict[str, Any], ack: dict[str, Any], effect_label: str) -> bool:
+    if not ack.get("accepted"):
+        return False
+    if effect_label == "ineffective":
+        return False
+    # Read-only capabilities (assessment collection etc.) are acknowledged
+    # observe-only by the agent in this deployment; acceptance counts as
+    # the phase intent being addressed, otherwise those phases can never
+    # complete and the loop burns all steps retrying them.
+    if ack.get("observe_only"):
+        return True
+    return bool(ack.get("executed"))
+
+
+def _canonical_phase(value: str) -> str:
+    stripped = str(value or "").strip().lower().replace(" ", "_")
+    return stripped
 
 
 def _build_action_result(

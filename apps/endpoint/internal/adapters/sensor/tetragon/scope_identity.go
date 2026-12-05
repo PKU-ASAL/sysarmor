@@ -50,13 +50,23 @@ func runningInContainer() bool {
 
 func containerIDsMatch(eventID, selector string) bool {
 	eventID = strings.ToLower(strings.TrimSpace(eventID))
-	selector = strings.ToLower(strings.TrimSpace(selector))
-	if eventID == "" || selector == "" {
+	if eventID == "" {
 		return false
 	}
-	if strings.HasPrefix(eventID, selector) {
-		return true
+	// Accept comma-separated selectors so a host agent can scope collection
+	// to a specific set of containers without code changes per container.
+	for _, part := range strings.Split(selector, ",") {
+		sel := strings.ToLower(strings.TrimSpace(part))
+		if sel == "" {
+			continue
+		}
+		if strings.HasPrefix(eventID, sel) {
+			return true
+		}
+		if len(eventID) >= 12 && validContainerIDPattern.MatchString(eventID) &&
+			validContainerIDPattern.MatchString(sel) && strings.HasPrefix(sel, eventID) {
+			return true
+		}
 	}
-	return len(eventID) >= 12 && validContainerIDPattern.MatchString(eventID) &&
-		validContainerIDPattern.MatchString(selector) && strings.HasPrefix(selector, eventID)
+	return false
 }

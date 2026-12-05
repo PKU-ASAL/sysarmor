@@ -14,7 +14,9 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import threading
+import time
 from typing import Any, Callable
 
 from google.protobuf.json_format import MessageToDict
@@ -25,6 +27,16 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_TOPIC = "sysarmor.data.detection.artifact.analyzed.v1"
 DEFAULT_GROUP = "stair-sidecar"
+HEARTBEAT_PATH = "/home/hx/exercise-data/stair-heartbeat"
+
+
+def touch_heartbeat() -> None:
+    """Mark STAIR progress so the keeper watchdog can detect hangs."""
+    try:
+        with open(HEARTBEAT_PATH, "w", encoding="utf-8") as handle:
+            handle.write(str(time.time()))
+    except OSError:
+        pass
 
 
 class IncidentConsumer:
@@ -68,17 +80,36 @@ class IncidentConsumer:
             bootstrap_servers=self._brokers,
             group_id=self._group_id,
             auto_offset_reset=self._auto_offset_reset,
-            enable_auto_commit=True,
+            enable_auto_commit=False,
             consumer_timeout_ms=1000,
+            # The incident callback runs a multi-step response loop that
+            # blocks far longer than kafka-python's default 5-minute
+            # max_poll_interval; being kicked out of the group mid-loop
+            # turned into an infinite rebalance/redelivery cycle. Allow a
+            # full 10-step response (~40min with pro planning) between
+            # polls so the post-processing commit can succeed.
+            max_poll_interval_ms=2700000,
         )
         logger.info("Kafka consumer connected: %s", self._brokers)
         while not self._stop.is_set():
             for record in consumer:
                 if self._stop.is_set():
                     break
+                touch_heartbeat()
                 self._process_record(record.value)
+                self._commit(consumer)
         consumer.close()
         logger.info("Kafka consumer closed")
+
+    def _commit(self, consumer: Any) -> None:
+        """Commit the consumed offset only after the incident is fully
+        processed, so a crash replays the incident at most once instead of
+        looping forever (the old auto-commit never advanced while the
+        response callback blocked)."""
+        try:
+            consumer.commit()
+        except Exception as exc:
+            logger.warning("kafka commit after incident failed: %s", exc)
 
     def _process_record(self, raw: bytes) -> None:
         """Deserialize AnalysisArtifact and dispatch Incident payloads."""

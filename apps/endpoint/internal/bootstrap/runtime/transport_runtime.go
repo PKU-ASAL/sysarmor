@@ -10,6 +10,7 @@ import (
 	grpcinbound "github.com/sysarmor/sysarmor-next-project/apps/endpoint/internal/adapters/inbound/grpc"
 	grpcoutbound "github.com/sysarmor/sysarmor-next-project/apps/endpoint/internal/adapters/outbound/grpc"
 	adapterresponse "github.com/sysarmor/sysarmor-next-project/apps/endpoint/internal/adapters/response"
+	"github.com/sysarmor/sysarmor-next-project/apps/endpoint/internal/adapters/sensor/tetragon"
 	"github.com/sysarmor/sysarmor-next-project/apps/endpoint/internal/adapters/sqlite"
 	agentcontrol "github.com/sysarmor/sysarmor-next-project/apps/endpoint/internal/application/control"
 	appresponse "github.com/sysarmor/sysarmor-next-project/apps/endpoint/internal/application/response"
@@ -96,6 +97,9 @@ func (r *TransportRuntime) buildEnforcer(dependencies transportRuntimeDependenci
 	tetragonBackend := dependencies.sensorPort
 	if r.responseConfig.ScriptDir != "" {
 		scriptBackend := adapterresponse.NewScriptExecutor(r.responseConfig.ScriptDir, r.responseConfig.PythonBin)
+		if tetragonBackend, ok := dependencies.sensorPort.(*tetragon.Backend); ok {
+			scriptBackend.SetEnforcer(tetragonBackend)
+		}
 		return adapterresponse.NewMultiEnforcer(tetragonBackend, scriptBackend)
 	}
 	return adapterresponse.NewEnforcer(tetragonBackend)

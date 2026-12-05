@@ -180,6 +180,7 @@ def main() -> int:
     parser.add_argument("--llm-model", default=os.getenv("RESPONSE_PLANNER_LLM_MODEL", "deepseek-chat"))
     parser.add_argument("--manager-url", default=os.getenv("SYSARMOR_BASE_URL", "https://10.66.0.10:9443"))
     parser.add_argument("--manager-token", default=os.getenv("SYSARMOR_AUTH_TOKEN", ""))
+    parser.add_argument("--manager-token-file", default=os.getenv("SYSARMOR_MANAGER_TOKEN_FILE", ""))
     parser.add_argument("--agent-id", default="agent-a")
     parser.add_argument("--tenant-id", default="default")
     parser.add_argument("--experience-path", default=os.getenv("EXPERIENCE_STORE_PATH", "/tmp/stair-experience.jsonl"))
@@ -214,17 +215,18 @@ def main() -> int:
         print("[STAIR] dispatcher: mock")
     else:
         from stair.sidecar.dispatcher import ResponseDispatcher
-        if not args.manager_token:
-            print("[ERROR] --manager-token required for --live mode")
+        if not args.manager_token and not args.manager_token_file:
+            print("[ERROR] --manager-token or --manager-token-file required for --live mode")
             return 1
         dispatcher = ResponseDispatcher(
             base_url=args.manager_url,
             token=args.manager_token,
+            token_file=args.manager_token_file or None,
         )
         print(f"[STAIR] dispatcher: {args.manager_url}")
 
     # --- 构建 experience bridge ---
-    from stair.sidecar.experience_bridge import ExperienceBridge
+    from stair.sidecar.experience_bridge import ExperienceBridge, FlatFileExperienceProvider
     exp_bridge = ExperienceBridge(args.experience_path)
     print(f"[STAIR] experience: {args.experience_path}")
 
@@ -234,6 +236,7 @@ def main() -> int:
         llm=llm,
         dispatcher=dispatcher,
         experience_bridge=exp_bridge,
+        experience_provider=FlatFileExperienceProvider(args.experience_path),
     )
 
     if args.kafka:

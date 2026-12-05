@@ -14,6 +14,7 @@ from stair.sidecar.action_mapper import map_action
 from stair.sidecar.experience_bridge import ExperienceBridge
 from stair.sidecar.gas_updater import update_gas
 from stair.sidecar.incident_to_gas import incident_to_gas
+from stair.sidecar.incident_consumer import touch_heartbeat
 from stair.sidecar.planner_service import plan_one_step
 
 
@@ -27,6 +28,7 @@ class StairSidecar:
         dispatcher: Any = None,
         experience_bridge: ExperienceBridge | None = None,
         consumer: Any = None,
+        experience_provider: Any = None,
     ) -> None:
         self._gas: Any = None
         self._incident_id: str = ""
@@ -35,6 +37,7 @@ class StairSidecar:
         self._dispatcher = dispatcher
         self._experience_bridge = experience_bridge
         self._consumer = consumer
+        self._experience_provider = experience_provider
 
     def handle_incident(self, incident: dict[str, Any]) -> Any:
         """Convert an Incident (protojson dict) to GAS and store it as active state."""
@@ -52,6 +55,7 @@ class StairSidecar:
         return plan_one_step(
             self._gas, self._llm,
             execution_settings=self._execution_settings,
+            experience_provider=self._experience_provider,
         )
 
     def set_llm(self, llm: Any) -> None:
@@ -152,4 +156,5 @@ class StairSidecar:
                 except Exception as exc:
                     step_result["experience_error"] = str(exc)
             results.append(step_result)
+            touch_heartbeat()
         return results

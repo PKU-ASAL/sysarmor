@@ -32,7 +32,7 @@ const (
 	tailTruncate
 )
 
-func (s *Store) ReadBatches(_ context.Context, opts ReadOptions) ([]StoredBatch, error) {
+func (s *Store) ReadBatches(ctx context.Context, opts ReadOptions) ([]StoredBatch, error) {
 	files, err := segmentFiles(filepath.Join(s.rootDir, "spool"))
 	if err != nil {
 		return nil, err
@@ -41,17 +41,55 @@ func (s *Store) ReadBatches(_ context.Context, opts ReadOptions) ([]StoredBatch,
 	if limit <= 0 {
 		limit = 100
 	}
+	// Seek to the epoch's durable delivery checkpoint instead of rescanning
+	// every segment head. With a full rescan the limit window always covers
+	// the oldest records, so once undelivered backlog passes the window the
+	// checkpoint can never re-enter it and delivery stalls silently. Skipping
+	// delivered segments and resuming at the checkpoint offset keeps the
+	// window anchored at the first undelivered record. Pruned segments below
+	// the checkpoint are skipped; a checkpoint ahead of every file simply
+	// yields nothing.
+	seek, err := s.Checkpoint(ctx, opts.EnrollmentEpoch)
+	if err != nil {
+		return nil, err
+	}
 	var out []StoredBatch
 	for _, path := range files {
+		segmentID, err := segmentIDOf(path)
+		if err != nil {
+			return nil, err
+		}
+		start := int64(segmentHeaderSize)
+		if seek.SegmentID != 0 || seek.RecordOffset != 0 {
+			if segmentID < seek.SegmentID {
+				continue
+			}
+			if segmentID == seek.SegmentID {
+				start = seek.RecordOffset
+			}
+		}
 		mode := tailStrict
 		if strings.HasSuffix(path, ".open") {
 			mode = tailIgnore
 		}
-		batches, err := readSegment(path, mode)
+		batches, err := readSegmentFrom(path, start, mode)
+		if err != nil && start != int64(segmentHeaderSize) {
+			// A corrupt or truncated seek point (for example after a hard
+			// reset mid-write) must not wedge delivery: fall back to a full
+			// scan of this segment, the same recovery head scans rely on.
+			batches, err = readSegmentFrom(path, int64(segmentHeaderSize), mode)
+		}
 		if err != nil {
 			return nil, err
 		}
-		for _, batch := range batches {
+		for i, batch := range batches {
+			// The checkpoint offset is the record of the last delivered
+			// batch; skip exactly that record rather than relying on the
+			// caller to tolerate a duplicate resend.
+			if i == 0 && (seek.SegmentID != 0 || seek.RecordOffset != 0) &&
+				batch.Position.SegmentID == seek.SegmentID && batch.Position.RecordOffset == seek.RecordOffset {
+				continue
+			}
 			if beforeEventCursor(batch.Batch, opts.FromSequence) {
 				continue
 			}
@@ -151,6 +189,13 @@ func openRecoveredWriter(path string, batches []StoredBatch) (*segmentWriter, er
 }
 
 func readSegment(path string, mode tailMode) ([]StoredBatch, error) {
+	return readSegmentFrom(path, int64(segmentHeaderSize), mode)
+}
+
+// readSegmentFrom reads one segment starting at a record boundary. start is
+// normally the segment header size; the delivery seek passes a checkpoint
+// record offset.
+func readSegmentFrom(path string, start int64, mode tailMode) ([]StoredBatch, error) {
 	flag := os.O_RDONLY
 	if mode == tailTruncate {
 		flag = os.O_RDWR
@@ -161,19 +206,40 @@ func readSegment(path string, mode tailMode) ([]StoredBatch, error) {
 	}
 	defer file.Close()
 	header := make([]byte, segmentHeaderSize)
-	if _, err := io.ReadFull(file, header); err != nil {
+	if _, err := file.ReadAt(header, 0); err != nil {
 		return nil, err
 	}
 	segmentID, err := parseSegmentHeader(header)
 	if err != nil {
 		return nil, err
 	}
-	return readRecords(file, segmentID, mode)
+	if start < int64(segmentHeaderSize) {
+		start = int64(segmentHeaderSize)
+	}
+	if _, err := file.Seek(start, io.SeekStart); err != nil {
+		return nil, err
+	}
+	return readRecords(file, segmentID, mode, start)
 }
 
-func readRecords(file *os.File, segmentID uint64, mode tailMode) ([]StoredBatch, error) {
+// segmentIDOf peeks the segment header without decoding records.
+func segmentIDOf(path string) (uint64, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return 0, err
+	}
+	defer file.Close()
+	header := make([]byte, segmentHeaderSize)
+	if _, err := io.ReadFull(file, header); err != nil {
+		return 0, err
+	}
+	return parseSegmentHeader(header)
+}
+
+// readRecords decodes records from the current file cursor. offset must be
+// the byte position of that cursor so decoded positions stay exact.
+func readRecords(file *os.File, segmentID uint64, mode tailMode, offset int64) ([]StoredBatch, error) {
 	var out []StoredBatch
-	offset := int64(segmentHeaderSize)
 	for {
 		lengthRaw := make([]byte, 4)
 		_, err := io.ReadFull(file, lengthRaw)

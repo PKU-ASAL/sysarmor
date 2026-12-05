@@ -3,8 +3,8 @@
 from dataclasses import dataclass
 from packages.contracts.proto.streaming.v1 import streaming_pb2
 
-DEFAULT_STATE_RETENTION_NS = 300_000_000_000
-MAX_SCOPE_RECORDS = 100_000
+DEFAULT_STATE_RETENTION_NS = 120_000_000_000
+MAX_SCOPE_RECORDS = 10_000
 
 
 @dataclass(frozen=True)

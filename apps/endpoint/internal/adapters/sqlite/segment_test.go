@@ -148,3 +148,56 @@ func TestRecoveryContinuesExistingOpenSegment(t *testing.T) {
 func testBatch(sequence uint64) *dataplanev1.DataBatch {
 	return &dataplanev1.DataBatch{SchemaVersion: "v1", Header: &dataplanev1.BatchHeader{BatchId: "batch-" + string(rune('0'+sequence)), EventSeqStart: sequence, EventSeqEnd: sequence}}
 }
+
+func TestReadBatchesSeeksPastDeliveredBacklog(t *testing.T) {
+	root := t.TempDir()
+	store, err := Open(t.Context(), Options{RootDir: root, SegmentSize: 180})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for sequence := uint64(1); sequence <= 9; sequence++ {
+		batch := testBatch(sequence)
+		batch.Header.EnrollmentEpoch = "epoch-1"
+		if _, err := store.AppendBatch(t.Context(), batch); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.Seal(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	// Deliver the first six batches: the checkpoint lands in the third
+	// segment, far beyond a two-batch read window. The pre-fix full rescan
+	// would keep returning the two oldest batches forever and stall delivery.
+	store = openStore(t, root)
+	defer store.Close()
+	read, err := store.ReadBatches(t.Context(), ReadOptions{Limit: 2, EnrollmentEpoch: "epoch-1"})
+	if err != nil || len(read) != 2 {
+		t.Fatalf("first read batches=%d err=%v", len(read), err)
+	}
+	if err := store.SaveCheckpoint(t.Context(), "epoch-1", Checkpoint{
+		SegmentID:    read[1].Position.SegmentID,
+		RecordOffset: read[1].Position.RecordOffset,
+		LastBatchID:  read[1].Position.BatchID,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	next, err := store.ReadBatches(t.Context(), ReadOptions{Limit: 2, EnrollmentEpoch: "epoch-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(next) != 2 || next[0].Position.BatchID != "batch-3" || next[1].Position.BatchID != "batch-4" {
+		t.Fatalf("seeked batches=%+v", next)
+	}
+	// A checkpoint at the tail segment yields nothing left to deliver.
+	if err := store.SaveCheckpoint(t.Context(), "epoch-1", Checkpoint{SegmentID: 9, RecordOffset: 32, LastBatchID: "batch-9"}); err != nil {
+		t.Fatal(err)
+	}
+	rest, err := store.ReadBatches(t.Context(), ReadOptions{Limit: 2, EnrollmentEpoch: "epoch-1"})
+	if err != nil || len(rest) != 0 {
+		t.Fatalf("final batches=%d err=%v", len(rest), err)
+	}
+}

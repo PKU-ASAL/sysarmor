@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/sysarmor/sysarmor-next-project/packages/sensor-sdk/contract"
 )
 
 var supportedEnforceCapabilities = map[string]bool{
@@ -24,17 +26,23 @@ type isolateNetworkArgs struct {
 	BlockIPs []string `json:"block_ips"`
 }
 
-func buildEnforcementPolicy(capability string, args json.RawMessage, commandID string) ([]byte, error) {
+func buildEnforcementPolicy(capability string, args json.RawMessage, commandID, target string) ([]byte, []contract.NamespaceSelector, error) {
 	if !supportedEnforceCapabilities[capability] {
-		return nil, fmt.Errorf("unsupported enforcement capability: %s", capability)
+		return nil, nil, fmt.Errorf("unsupported enforcement capability: %s", capability)
+	}
+	scopes := resolveEnforcementScope(target)
+	if len(scopes) == 0 {
+		return nil, nil, fmt.Errorf("cannot resolve enforcement scope: target %q does not identify a live container; refusing host-wide policy", target)
 	}
 	switch capability {
 	case "kill_process", "terminate_user_sessions":
-		return buildKillProcessPolicy(args, commandID)
+		policy, err := buildKillProcessPolicy(args, commandID, scopes)
+		return policy, scopes, err
 	case "isolate_host_network", "deploy_host_firewall_policy":
-		return buildNetworkBlockPolicy(args, commandID)
+		policy, err := buildNetworkBlockPolicy(args, commandID, scopes)
+		return policy, scopes, err
 	default:
-		return nil, fmt.Errorf("unsupported enforcement capability: %s", capability)
+		return nil, nil, fmt.Errorf("unsupported enforcement capability: %s", capability)
 	}
 }
 
@@ -52,7 +60,7 @@ func uniqueEnforceName(prefix, commandID string) string {
 	return "stair-enforce-" + prefix + "-" + short
 }
 
-func buildKillProcessPolicy(args json.RawMessage, commandID string) ([]byte, error) {
+func buildKillProcessPolicy(args json.RawMessage, commandID string, scopes []contract.NamespaceSelector) ([]byte, error) {
 	var parsed killProcessArgs
 	if err := json.Unmarshal(args, &parsed); err != nil {
 		return nil, fmt.Errorf("parse kill_process args: %w", err)
@@ -82,12 +90,13 @@ func buildKillProcessPolicy(args json.RawMessage, commandID string) ([]byte, err
 	for _, name := range names {
 		fmt.Fprintf(&out, "        - %q\n", name)
 	}
+	writeNamespaceSelectors(&out, scopes, "      ")
 	out.WriteString("      matchActions:\n")
 	out.WriteString("      - action: Sigkill\n")
 	return out.Bytes(), nil
 }
 
-func buildNetworkBlockPolicy(args json.RawMessage, commandID string) ([]byte, error) {
+func buildNetworkBlockPolicy(args json.RawMessage, commandID string, scopes []contract.NamespaceSelector) ([]byte, error) {
 	var parsed isolateNetworkArgs
 	if err := json.Unmarshal(args, &parsed); err != nil {
 		return nil, fmt.Errorf("parse isolate_host_network args: %w", err)
@@ -111,15 +120,15 @@ func buildNetworkBlockPolicy(args json.RawMessage, commandID string) ([]byte, er
     selectors:
     - matchArgs:
       - index: 1
-        operator: "DAddr"
+        operator: "SAddr"
         values:
 `)
 	for _, ip := range ips {
 		fmt.Fprintf(&out, "        - %q\n", ip)
 	}
+	writeNamespaceSelectors(&out, scopes, "      ")
 	out.WriteString("      matchActions:\n")
-	out.WriteString("      - action: Override\n")
-	out.WriteString("        retvalError: -1\n")
+	out.WriteString("      - action: Sigkill\n")
 	return out.Bytes(), nil
 }
 

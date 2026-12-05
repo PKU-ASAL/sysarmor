@@ -311,11 +311,23 @@ class DetectionFunction(KeyedBroadcastProcessFunction):
             detector, cache_key, scope_key, timestamp, policy, ctx
         )
 
+    # Below this many evicted records per cleanup cycle, skip the expensive
+    # full-state rewrite. Stale records remain in the persisted ListState but
+    # are evicted on restore (restore rebuilds expiries from observed_at) and
+    # by the next rewrite. This keeps steady-state timer cost proportional to
+    # the eviction batch, not to the full scope.
+    CLEANUP_REWRITE_THRESHOLD = 500
+
     def _cleanup_detector(
         self, detector, cache_key, scope_key, timestamp, policy, ctx
     ) -> None:
-        detector.cleanup(scope_key, timestamp * 1_000_000, policy)
-        self._persist_detector(detector, scope_key)
+        evicted = detector.cleanup(scope_key, timestamp * 1_000_000, policy)
+        if (
+            evicted >= self.CLEANUP_REWRITE_THRESHOLD
+            or detector.event_count(scope_key) == 0
+            and detector.signal_count(scope_key) == 0
+        ):
+            self._persist_detector(detector, scope_key)
         self._refresh_cached_detector(cache_key, detector)
         self._schedule_cleanup(ctx, detector.next_cleanup_ns(scope_key))
         if detector.event_count(scope_key) == 0 and detector.signal_count(scope_key) == 0:

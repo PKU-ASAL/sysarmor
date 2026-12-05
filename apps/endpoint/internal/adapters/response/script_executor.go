@@ -10,7 +10,16 @@ import (
 	"time"
 
 	"github.com/sysarmor/sysarmor-next-project/packages/sensor-sdk/contract"
+
+	"github.com/sysarmor/sysarmor-next-project/apps/endpoint/internal/adapters/sensor/tetragon"
 )
+
+// ScriptExecutorEnforcer lets the executor clear Tetragon enforcement
+// policies that would kill its own in-container script processes. The
+// tetragon backend implements this; a nil value skips the cleanup.
+type ScriptExecutorEnforcer interface {
+	ClearPoliciesForContainer(containerID string)
+}
 
 var scriptSupportedCapabilities = map[string]bool{
 	"enumerate_host_profile":            true,
@@ -55,6 +64,7 @@ type ScriptExecutor struct {
 	scriptDir string
 	pythonBin string
 	timeout   time.Duration
+	enforcer  ScriptExecutorEnforcer
 }
 
 func NewScriptExecutor(scriptDir, pythonBin string) *ScriptExecutor {
@@ -62,6 +72,10 @@ func NewScriptExecutor(scriptDir, pythonBin string) *ScriptExecutor {
 		pythonBin = "python3"
 	}
 	return &ScriptExecutor{scriptDir: scriptDir, pythonBin: pythonBin, timeout: 120 * time.Second}
+}
+
+func (s *ScriptExecutor) SetEnforcer(enforcer ScriptExecutorEnforcer) {
+	s.enforcer = enforcer
 }
 
 func (s *ScriptExecutor) Enforce(ctx context.Context, cmd contract.EnforcementCmd) (contract.EnforcementAck, error) {
@@ -72,6 +86,13 @@ func (s *ScriptExecutor) Enforce(ctx context.Context, cmd contract.EnforcementCm
 	container := resolveContainer(cmd)
 	if container == "" {
 		return contract.UnsupportedAck(cmd, "cannot resolve container from command"), nil
+	}
+	// A kill policy scoped to the target container would SIGKILL the very
+	// /bin/sh process this script needs to run inside the container
+	// (docker_exec uses sh -lc). Containment has done its job by the time
+	// a remediation script runs; clear the policy so the script survives.
+	if s.enforcer != nil {
+		s.enforcer.ClearPoliciesForContainer(container)
 	}
 	argsJSON := string(cmd.Args)
 	if argsJSON == "" {
@@ -107,6 +128,12 @@ func (s *ScriptExecutor) Enforce(ctx context.Context, cmd contract.EnforcementCm
 }
 
 func resolveContainer(cmd contract.EnforcementCmd) string {
+	// STAIR targets are JSON arrays of entity strings (node names, container
+	// ids, process/file entities); the shared resolver knows how to map them
+	// to a live container id.
+	if containerID, ok := tetragon.ResolveTargetContainer(cmd.Target); ok {
+		return containerID
+	}
 	if cmd.Target != "" {
 		var entities []map[string]any
 		if err := json.Unmarshal([]byte(cmd.Target), &entities); err == nil {
