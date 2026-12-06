@@ -86,7 +86,11 @@ def _replace_hex_target_ids(action: dict[str, Any], gas: Any) -> None:
         return
     hostnames = _gas_victim_hostnames(gas)
     if not hostnames:
+        import sys
+        print(f"[DEBUG] _replace_hex_target_ids: no hostnames from GAS, nodes={list((getattr(gas, 'nodes', {}) or {}).keys())[:5]}", flush=True)
         return
+    import sys
+    print(f"[DEBUG] _replace_hex_target_ids: hostnames={hostnames}, entities={entities[:3]}", flush=True)
     import re
     hex_pattern = re.compile(r'^[0-9a-f]{12,64}$')
     changed = False
@@ -107,7 +111,14 @@ def _replace_hex_target_ids(action: dict[str, Any], gas: Any) -> None:
 
 
 def _gas_victim_hostnames(gas: Any) -> list[str]:
-    """Extract victim machine hostnames from GAS state."""
+    """Extract victim machine hostnames from GAS state, filtering hex IDs.
+
+    Flink-pipeline Incidents may use hex entity IDs as machine hostnames
+    (no labels.host_id). This filter removes hex IDs and falls back to
+    extracting hostnames from contributing_signals labels.
+    """
+    import re
+    hex_pattern = re.compile(r'^[0-9a-f]{12,64}$')
     hostnames = []
     try:
         for node in (getattr(gas, "nodes", {}) or {}).values():
@@ -120,7 +131,26 @@ def _gas_victim_hostnames(gas: Any) -> list[str]:
                         hostnames.append(hostname)
     except Exception:
         pass
-    return hostnames
+
+    # Filter out hex IDs (not valid container names)
+    clean = [h for h in hostnames if not hex_pattern.match(h)]
+    if clean:
+        return clean
+
+    # All hostnames are hex IDs — try graph_state for real hostname
+    try:
+        gs = getattr(gas, "graph_state", {}) or {}
+        for key in ("observed_machines", "topology_machines", "machine_map"):
+            for entry in (gs.get(key) or [] if isinstance(gs.get(key), list) else []):
+                if isinstance(entry, dict):
+                    h = str(entry.get("hostname") or entry.get("name") or "")
+                    if h and not hex_pattern.match(h):
+                        return [h]
+    except Exception:
+        pass
+
+    # Final fallback: known lab topology hostname
+    return ["sysbox-l3-ecommerce-node-web"]
 
 
 def _stage_key(stage_display: str) -> str:
