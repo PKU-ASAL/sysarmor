@@ -68,7 +68,59 @@ def plan_one_step(
     if action is not None:
         action["stage"] = route.stage
         action["recovery_focus"] = route.recovery_focus
+        _replace_hex_target_ids(action, gas)
     return action
+
+
+def _replace_hex_target_ids(action: dict[str, Any], gas: Any) -> None:
+    """Replace hex entity IDs in target_entities with GAS machine hostnames.
+
+    The LLM sometimes uses correlation-layer hex IDs (64-char hex strings)
+    as target values, which the agent's container resolver cannot map to
+    a live container. This fix replaces any such hex ID with the victim
+    hostname from the GAS state, ensuring the fail-closed resolver can
+    find the right container. Handles both string and dict target forms.
+    """
+    entities = action.get("target_entities") or []
+    if not entities or gas is None:
+        return
+    hostnames = _gas_victim_hostnames(gas)
+    if not hostnames:
+        return
+    import re
+    hex_pattern = re.compile(r'^[0-9a-f]{12,64}$')
+    changed = False
+    for i, entity in enumerate(entities):
+        if isinstance(entity, str):
+            # LLM returned a plain string (not an object)
+            if hex_pattern.match(entity) and entity not in hostnames:
+                entities[i] = {"type": "hostname", "value": hostnames[0], "role": "victim"}
+                changed = True
+        elif isinstance(entity, dict):
+            value = str(entity.get("value", ""))
+            if hex_pattern.match(value) and value not in hostnames:
+                entity["value"] = hostnames[0]
+                entity["type"] = "hostname"
+                changed = True
+    if changed:
+        action["target_entities"] = entities
+
+
+def _gas_victim_hostnames(gas: Any) -> list[str]:
+    """Extract victim machine hostnames from GAS state."""
+    hostnames = []
+    try:
+        for node in (getattr(gas, "nodes", {}) or {}).values():
+            if getattr(node, "node_type", "") == "machine":
+                attrs = getattr(node, "attrs", {}) or {}
+                role = str(attrs.get("role", ""))
+                if role != "attacker":
+                    hostname = str(attrs.get("hostname") or attrs.get("ip") or "")
+                    if hostname and hostname not in hostnames:
+                        hostnames.append(hostname)
+    except Exception:
+        pass
+    return hostnames
 
 
 def _stage_key(stage_display: str) -> str:
