@@ -101,6 +101,7 @@ services:
       dockerfile: deploy/images/streaming/Dockerfile
     container_name: sysarmor-flink-jobmanager
     command: jobmanager
+    restart: always
     depends_on:
       kafka:
         condition: service_healthy
@@ -161,6 +162,7 @@ services:
       context: ../..
       dockerfile: deploy/images/streaming/Dockerfile
     command: ["flink", "run", "-m", "flink-jobmanager:8081", "-py", "/opt/sysarmor/streaming/src/streaming/entrypoints.py"]
+    restart: on-failure
     depends_on:
       flink-jobmanager:
         condition: service_started
@@ -178,6 +180,7 @@ services:
       context: ../..
       dockerfile: deploy/images/streaming/Dockerfile
     command: ["flink", "run", "-m", "flink-jobmanager:8081", "-py", "/opt/sysarmor/streaming/src/streaming/entrypoints.py"]
+    restart: unless-stopped
     depends_on:
       flink-jobmanager:
         condition: service_started

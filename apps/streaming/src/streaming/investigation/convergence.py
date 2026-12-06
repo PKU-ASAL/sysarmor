@@ -4,6 +4,11 @@ from packages.contracts.proto.signal.v1 import signal_pb2
 from streaming.detectors.contracts import cross_lineage_enabled
 
 
+
+def _diag_write(msg):
+    with open("/tmp/flink-diag.log", "a") as f:
+        f.write(msg)
+
 @dataclass(frozen=True)
 class Decision:
     incident: bool
@@ -12,6 +17,9 @@ class Decision:
 
 
 def decide(view, cloud_signals, policy) -> Decision:
+    if cloud_signals:
+        _cloud_names = [s.name for s in cloud_signals[:3]]
+        _diag_write(f"[DIAG] decide: cloud={len(cloud_signals)} names={_cloud_names}\n")
     converge = policy.converge if policy.HasField("converge") else None
     if converge is not None and converge.mode == "additive_threshold":
         threshold = converge.additive_risk_threshold or 100
