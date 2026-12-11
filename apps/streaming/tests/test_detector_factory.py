@@ -171,6 +171,23 @@ class DetectorRegistryTest(unittest.TestCase):
         module = __import__("streaming.detectors", fromlist=["DetectorRegistry"])
         self.assertIn("nodlink", module.DetectorRegistry.known())
 
+    def test_catalog_is_the_registered_builtin_set(self):
+        """The catalog is the single source of truth for shipped Detectors."""
+        catalog = importlib.import_module("streaming.detectors.catalog")
+        module = __import__("streaming.detectors", fromlist=["DetectorRegistry"])
+
+        self.assertEqual(
+            set(catalog.BUILTIN_DETECTORS), set(module.DetectorRegistry.known())
+        )
+
+    def test_catalog_entries_are_keyed_by_declared_name(self):
+        """Keys derive from each class's own name, not a second literal."""
+        catalog = importlib.import_module("streaming.detectors.catalog")
+
+        for name, constructor in catalog.BUILTIN_DETECTORS.items():
+            with self.subTest(name=name):
+                self.assertEqual(name, constructor.name)
+
 
 if __name__ == "__main__":
     unittest.main()
