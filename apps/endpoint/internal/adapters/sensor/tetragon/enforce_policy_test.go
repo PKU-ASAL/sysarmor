@@ -10,7 +10,7 @@ import (
 
 func TestBuildKillProcessPolicy(t *testing.T) {
 	args, _ := json.Marshal(map[string]any{"process_names": []string{"/tmp/backupd", "/tmp/payload.sh"}})
-	policy, err := buildKillProcessPolicy(args, "test-cmd", []contract.NamespaceSelector{{Namespace: "Pid", Values: []string{"4026535088"}}})
+	policy, err := buildKillProcessPolicy(args, "test-cmd", []contract.NamespaceSelector{{Namespace: "Pid", Values: []string{"4026535088"}}}, "abcdef1234567890")
 	if err != nil {
 		t.Fatalf("buildKillProcessPolicy: %v", err)
 	}
@@ -29,6 +29,41 @@ func TestBuildKillProcessPolicy(t *testing.T) {
 	}
 	if !strings.Contains(s, "matchNamespaces") || !strings.Contains(s, `"4026535088"`) {
 		t.Error("missing container scope selector")
+	}
+}
+
+func TestBuildKillProcessPolicyWithArtifactPaths(t *testing.T) {
+	args, _ := json.Marshal(map[string]any{
+		"process_names":  []string{"/bin/sh", "/usr/local/bin/php"},
+		"artifact_paths": []string{"/tmp/smoke-d1.php"},
+	})
+	policy, err := buildKillProcessPolicy(args, "test-cmd", []contract.NamespaceSelector{{Namespace: "Pid", Values: []string{"4026535148"}}}, "abcdef1234567890")
+	if err != nil {
+		t.Fatalf("buildKillProcessPolicy: %v", err)
+	}
+	s := string(policy)
+	if !strings.Contains(s, `call: "security_file_permission"`) {
+		t.Error("artifact tripwire must hook security_file_permission")
+	}
+	if !strings.Contains(s, `type: "file"`) {
+		t.Error("file_permission hook must extract the file arg")
+	}
+	if !strings.Contains(s, "/tmp/smoke-d1.php") {
+		t.Error("missing artifact path values")
+	}
+	if strings.Count(s, "/tmp/smoke-d1.php") < 2 {
+		t.Error("artifact paths must be wired into both the exec and file hooks")
+	}
+	if strings.Contains(s, "/bin/sh") {
+		t.Error("artifact mode must not emit the broad binary-name match (cron FP source)")
+	}
+}
+
+func TestBuildKillProcessPolicyArtifactOnlyWithoutNames(t *testing.T) {
+	args, _ := json.Marshal(map[string]any{"artifact_paths": []string{"/dev/shm/payload.sh"}})
+	_, err := buildKillProcessPolicy(args, "test-cmd", []contract.NamespaceSelector{{Namespace: "Pid", Values: []string{"4026535148"}}}, "abcdef1234567890")
+	if err != nil {
+		t.Errorf("artifact_paths alone must be accepted: %v", err)
 	}
 }
 
@@ -133,5 +168,36 @@ func TestSemanticFingerprintEquivalence(t *testing.T) {
 	scopeSorted := []contract.NamespaceSelector{{Namespace: "Pid", Values: []string{"4026534598", "4026535088"}}}
 	if semanticFingerprint("kill_process", first, scopeReordered) != semanticFingerprint("kill_process", first, scopeSorted) {
 		t.Error("scope value order must not change the fingerprint")
+	}
+}
+
+func TestKillPolicyNameEncodesModeAndContainer(t *testing.T) {
+	artifact := killPolicyName("artifact", "ee8850084e5b9f2b", "resp-abc123")
+	prefix := killPolicyName("prefix", "ee8850084e5b9f2b", "resp-abc123")
+	if !strings.HasPrefix(artifact, "stair-enforce-kill-artifact-ee885008-") {
+		t.Errorf("artifact policy name must encode mode+container: %s", artifact)
+	}
+	if !strings.HasPrefix(prefix, "stair-enforce-kill-prefix-ee885008-") {
+		t.Errorf("prefix policy name must encode mode+container: %s", prefix)
+	}
+}
+
+func TestBuildKillProcessPolicyNamesByMode(t *testing.T) {
+	artifactArgs, _ := json.Marshal(map[string]any{"artifact_paths": []string{"/tmp/x.php"}})
+	prefixArgs, _ := json.Marshal(map[string]any{"process_names": []string{"/bin/sh"}})
+	scope := []contract.NamespaceSelector{{Namespace: "Pid", Values: []string{"4026535148"}}}
+	artifactPolicy, err := buildKillProcessPolicy(artifactArgs, "test-cmd", scope, "ee8850084e5b9f2b")
+	if err != nil {
+		t.Fatalf("artifact build: %v", err)
+	}
+	if !strings.Contains(string(artifactPolicy), "stair-enforce-kill-artifact-ee885008-") {
+		t.Errorf("artifact-mode policy must carry the artifact name: %s", artifactPolicy)
+	}
+	prefixPolicy, err := buildKillProcessPolicy(prefixArgs, "test-cmd", scope, "ee8850084e5b9f2b")
+	if err != nil {
+		t.Fatalf("prefix build: %v", err)
+	}
+	if !strings.Contains(string(prefixPolicy), "stair-enforce-kill-prefix-ee885008-") {
+		t.Errorf("prefix-mode policy must carry the prefix name: %s", prefixPolicy)
 	}
 }

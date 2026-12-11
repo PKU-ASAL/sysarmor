@@ -1,0 +1,21 @@
+{
+  "api_version": "sysarmor.content/v1",
+  "kind": "contextset",
+  "metadata": {
+    "id": "ctx:account-database-path-prefixes",
+    "version": "2026.07.27.1"
+  },
+  "spec": {
+    "value_type": "path_prefix",
+    "values": [
+      "/etc/passwd"
+    ]
+  },
+  "integrity": {
+    "digest_alg": "sha256",
+    "digest": "ac71c3510ffa6f8a136fca0403e7f22121aa889d362d540342e137d160558681",
+    "signature_alg": "ed25519",
+    "key_id": "stair-integration",
+    "signature": "eOxBA8XPd3aItKUz+yboHpo+RGpejhzvjEuFa5MlRXMbVElyrAS55evvYX+GemmftxWMhU+yHQRb+W5xG7CIBw=="
+  }
+}

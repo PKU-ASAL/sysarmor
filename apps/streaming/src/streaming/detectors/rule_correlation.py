@@ -54,28 +54,11 @@ class RuleCorrelationDetector:
         matches = _cloud_matches(view, inputs.policy, inputs.graph)
         signals = tuple(match.signal for match in matches)
         findings = tuple(_finding(self.name, inputs.graph, match) for match in matches)
-        # Broad-detection pass-through: conclusion-stage endpoint signals
-        # that arrive from agent rules flow directly into cloud_signals so
-        # the convergence layer can decide on them without requiring a
-        # pre-defined correlation pattern. This enables incremental rule
-        # deployment (WP6) without modifying the correlation logic.
-        _view_keys = list(view.by_name.keys())[:5]
-        _sig_total = sum(len(v) for v in view.by_name.values())
-        _diag_write(f"[DIAG] detector: view_keys={_view_keys} sig_count={_sig_total}\n")
-        passthrough = tuple(
-            signal
-            for values in view.by_name.values()
-            for signal in values
-        )
-        if passthrough:
-            signals = signals + tuple(
-                s for s in passthrough if s not in signals
-            )
-            findings = findings + tuple(
-                _finding(self.name, inputs.graph, RuleMatch(signal=s, contributors=()))
-                for signal in passthrough
-                if signal not in tuple(m.signal for m in matches)
-            )
+        # Note: conclusion-stage rule signals are promoted to cloud_signals
+        # in analysis.py (_direct promotion), not here. An earlier
+        # pass-through block in this method never worked (NameError swallowed
+        # per-detector) and duplicated that promotion with broader semantics;
+        # it was removed instead of fixed.
         return DetectionResult(
             algorithm_name=self.name,
             algorithm_version=self.version,

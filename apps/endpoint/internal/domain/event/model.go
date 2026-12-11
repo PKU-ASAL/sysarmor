@@ -38,6 +38,7 @@ type Event struct {
 	SubjectPresent bool
 	Object         Object
 	ParentStableID string
+	ParentBinary   string
 	LineageID      string
 	IdentityStatus string
 	RawRef         string

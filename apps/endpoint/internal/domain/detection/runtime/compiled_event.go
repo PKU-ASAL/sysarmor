@@ -14,6 +14,9 @@ func newEventView(ev domainevent.Event) eventView {
 	view.behavior = strings.ToLower(strings.TrimSpace(ev.Behavior))
 	view.lineageID = ev.LineageID
 	view.parentStableID = ev.ParentStableID
+	if ev.ParentBinary != "" {
+		view.parentBinaryName = filepath.Base(ev.ParentBinary)
+	}
 	view.containerID = ev.ContainerID
 	view.cgroup = ev.Cgroup
 	view.occurredAtNs = ev.OccurredAtNS
@@ -66,6 +69,8 @@ func (v eventView) field(field fieldID) string {
 		return v.processPID
 	case fieldParentStableID:
 		return v.parentStableID
+	case fieldParentBinaryName:
+		return v.parentBinaryName
 	case fieldFilePath:
 		return v.filePath
 	case fieldSocketAddr:

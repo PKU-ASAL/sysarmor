@@ -39,6 +39,48 @@ def docker_exec(container_name: str, shell_command: str, timeout: int = DEFAULT_
     )
 
 
+def host_exec(shell_command: str, timeout: int = DEFAULT_TIMEOUT) -> subprocess.CompletedProcess:
+    """Run a command directly on the host. Network-class capabilities must
+    act on the host netfilter (DOCKER-USER), not inside the target container:
+    victim images carry no iptables and rules inside a compromised container
+    are attacker-removable."""
+    return subprocess.run(
+        ["bash", "-c", shell_command],
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        check=False,
+    )
+
+
+LLM4PB_HOST_PREFIX = "LLM4PB-HOST-"
+
+
+def container_ip(container_name: str) -> str:
+    result = host_exec(
+        f"docker inspect {q(container_name)} --format "
+        "'{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}'"
+    )
+    return (result.stdout or "").strip()
+
+
+def container_gateway_ip(container_name: str) -> str:
+    """Bridge gateway = host-side management/SLA path (IR guard)."""
+    result = host_exec(
+        f"docker inspect {q(container_name)} --format "
+        "'{{range .NetworkSettings.Networks}}{{.Gateway}}{{end}}'"
+    )
+    return (result.stdout or "").strip()
+
+
+def llm4pb_host_chain(container_name: str, purpose: str, exec_fn=None) -> str:
+    """Per-container host chain name; iptables limits names to 29 chars."""
+    exec_fn = exec_fn or host_exec
+    result = exec_fn(f"docker inspect {q(container_name)} --format '{{{{.Id}}}}'")
+    short_id = (result.stdout or "").strip()[:8]
+    return f"{LLM4PB_HOST_PREFIX}{purpose}-{short_id}"
+
+
 def command_result_dict(result: subprocess.CompletedProcess) -> dict:
     return {
         "exit_code": result.returncode,

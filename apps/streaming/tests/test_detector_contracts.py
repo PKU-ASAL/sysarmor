@@ -105,10 +105,18 @@ class DetectorInputsTest(unittest.TestCase):
             detector_kind=signal_pb2.DETECTOR_KIND_RULE,
             stage=signal_pb2.SIGNAL_STAGE_CONCLUSION,
         )
-        inputs = contracts.DetectorInputs(signals=(model_candidate, rule_conclusion))
+        model_conclusion = signal_pb2.Signal(
+            id="c2",
+            detector_kind=signal_pb2.DETECTOR_KIND_MODEL,
+            stage=signal_pb2.SIGNAL_STAGE_CONCLUSION,
+        )
+        inputs = contracts.DetectorInputs(signals=(model_candidate, rule_conclusion, model_conclusion))
 
-        self.assertEqual(("c1",), tuple(s.id for s in inputs.candidates))
-        self.assertEqual(("s1",), tuple(s.id for s in inputs.conclusions))
+        # MODEL candidates qualify at CANDIDATE stage; RULE signals qualify
+        # at CANDIDATE or CONCLUSION stage (nodlink terminal seeds).
+        self.assertEqual(("c1", "s1"), tuple(s.id for s in inputs.candidates))
+        two = contracts.DetectorInputs(signals=(model_candidate, rule_conclusion))
+        self.assertEqual(("s1",), tuple(s.id for s in two.conclusions))
 
     def test_default_inputs_have_no_events_and_no_graph(self):
         contracts = load_contracts()

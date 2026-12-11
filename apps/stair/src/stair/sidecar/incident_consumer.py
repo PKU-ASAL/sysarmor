@@ -91,13 +91,20 @@ class IncidentConsumer:
             max_poll_interval_ms=2700000,
         )
         logger.info("Kafka consumer connected: %s", self._brokers)
+        # Poll-based loop: an empty poll still touches the heartbeat so the
+        # keeper watchdog sees a healthy idle consumer (D40: the old
+        # blocking iterator never touched while waiting, so an idle STAIR
+        # was killed every 480s).
         while not self._stop.is_set():
-            for record in consumer:
-                if self._stop.is_set():
-                    break
-                touch_heartbeat()
-                self._process_record(record.value)
-                self._commit(consumer)
+            polled = consumer.poll(timeout_ms=30000)
+            touch_heartbeat()
+            for tp_records in polled.values():
+                for record in tp_records:
+                    if self._stop.is_set():
+                        break
+                    touch_heartbeat()
+                    self._process_record(record.value)
+                    self._commit(consumer)
         consumer.close()
         logger.info("Kafka consumer closed")
 

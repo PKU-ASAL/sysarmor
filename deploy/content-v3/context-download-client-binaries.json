@@ -1,0 +1,22 @@
+{
+  "api_version": "sysarmor.content/v1",
+  "kind": "contextset",
+  "metadata": {
+    "id": "ctx:download-client-binaries",
+    "version": "2026.07.26.1"
+  },
+  "spec": {
+    "value_type": "process_binary_name",
+    "values": [
+      "curl",
+      "wget"
+    ]
+  },
+  "integrity": {
+    "digest_alg": "sha256",
+    "digest": "25ff6ab7fd74088b98bef108fe28ae871d20e3cbcc64abdf81a89d1f4633941b",
+    "signature_alg": "ed25519",
+    "key_id": "stair-integration",
+    "signature": "UANKdvU0lNESqgQqJJ+WKJCC8W86q9XdwqredeejCjcaDSA4en6IVsjAgz0TdflVWQ5h9wkKjWbNY1AZff4bBg=="
+  }
+}

@@ -32,6 +32,7 @@ class StairSidecar:
     ) -> None:
         self._gas: Any = None
         self._incident_id: str = ""
+        self._incident_lineages: set[str] = set()
         self._llm = llm
         self._execution_settings = execution_settings
         self._dispatcher = dispatcher
@@ -43,7 +44,26 @@ class StairSidecar:
         """Convert an Incident (protojson dict) to GAS and store it as active state."""
         self._gas = incident_to_gas(incident)
         self._incident_id = str(incident.get("id") or "")
+        self._incident_lineages = {
+            str(x) for x in (incident.get("lineageIds") or []) if x
+        }
         return self._gas
+
+    def _same_attack_chain(self, incident: dict[str, Any]) -> bool:
+        """True if the incoming Incident belongs to the chain already being handled.
+
+        One multi-step response loop runs 20-40 minutes per Incident; an
+        active attack floods dozens of near-duplicate Incidents for the same
+        chain (same lineage). Merging them keeps the queue from growing
+        faster than it drains (R10: ~50 backlog entries, responses arrived
+        20+ minutes after the flags were taken).
+        """
+        if self._gas is None or not self._incident_lineages:
+            return False
+        incoming = {str(x) for x in (incident.get("lineageIds") or []) if x}
+        if not incoming:
+            return False
+        return bool(incoming & self._incident_lineages)
 
     def plan_one_step(self) -> dict[str, Any] | None:
         """Generate one Structured Response Action from the current GAS.
@@ -74,9 +94,16 @@ class StairSidecar:
         """Start the Kafka consumer. Each Incident triggers handle_incident + run_response_loop."""
         if self._consumer is None:
             return
+
         def _on_incident(incident: dict[str, Any]) -> None:
+            if self._same_attack_chain(incident):
+                # Same attack chain as the incident already being handled:
+                # merge instead of queueing another 20-40 min loop.
+                print(f"[STAIR] merging duplicate Incident {str(incident.get('id'))[:24]} into active chain", flush=True)
+                return
             self.handle_incident(incident)
             self.run_response_loop(agent_id, tenant_id=tenant_id)
+
         self._consumer._callback = _on_incident
         self._consumer.start()
 
@@ -126,7 +153,10 @@ class StairSidecar:
         results: list[dict[str, Any]] = []
         if self._gas is None or self._llm is None:
             return results
+        from stair.sidecar.incident_consumer import touch_heartbeat
+
         for _step in range(max_steps):
+            touch_heartbeat()
             remaining = self._gas.phase_status.get("remaining", [])
             if not remaining:
                 break

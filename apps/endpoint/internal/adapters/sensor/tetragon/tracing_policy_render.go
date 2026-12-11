@@ -127,7 +127,12 @@ func defaultFilePrefixesForBehavior(behavior string) []string {
 	case domainevent.BehaviorFileRead:
 		return []string{"/root/.ssh", "/var/run/secrets", "/etc/passwd", "/etc/shadow", "/etc/sudoers"}
 	case domainevent.BehaviorFileWrite, domainevent.BehaviorFileChmod:
-		return []string{"/dev/shm", "/tmp", "/var/tmp"}
+		// /var/www/public: webshells must land in the HTTP-accessible web
+		// root to be usable — R11 proved four flags walked through tools
+		// written here while the kernel hook dropped every write event
+		// (the CEP payload-prefix update alone cannot widen the sensor
+		// surface; the Tetragon selector is the true gate).
+		return []string{"/dev/shm", "/tmp", "/var/tmp", "/var/www/public", "/var/www/html"}
 	default:
 		return []string{"/root/.ssh", "/var/run/secrets", "/etc/passwd"}
 	}

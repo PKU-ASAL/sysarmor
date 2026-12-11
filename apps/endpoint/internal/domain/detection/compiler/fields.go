@@ -17,6 +17,7 @@ const (
 	FieldProcessUID
 	FieldProcessPID
 	FieldParentStableID
+	FieldParentBinaryName
 	FieldFilePath
 	FieldSocketAddr
 	FieldSocketPort
@@ -70,6 +71,8 @@ func ParseField(field string) Field {
 		return FieldProcessPID
 	case "parent.stable_id", "parent.id":
 		return FieldParentStableID
+	case "parent.binary_name", "parent.binary":
+		return FieldParentBinaryName
 	case "file.path", "object.file_path":
 		return FieldFilePath
 	case "socket.addr", "object.socket_addr":

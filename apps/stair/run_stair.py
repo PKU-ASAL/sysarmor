@@ -242,6 +242,7 @@ def main() -> int:
     if args.kafka:
         # --- Kafka 模式：自动消费 Incident，触发响应循环 ---
         from stair.sidecar.incident_consumer import IncidentConsumer
+        from stair.sidecar.dependency_inference import ConnectionEventFeeder
         consumer = IncidentConsumer(
             brokers=args.kafka_brokers,
             callback=lambda incident: None,
@@ -249,6 +250,23 @@ def main() -> int:
             group_id=args.kafka_group,
         )
         sidecar.set_consumer(consumer)
+        # Dependency inference: observe network.connect events for business
+        # dependency detection (feeds _fill_block_ips and SCENARIO CONTEXT).
+        feeder = ConnectionEventFeeder(brokers=args.kafka_brokers)
+        feeder.start()
+        # Entity index: map process stable_ids to container_ids from the
+        # normalize stream so Incident victim attribution lands on the
+        # right container (R9 postmortem fix).
+        from stair.sidecar.entity_index import EntityIndexFeeder
+        EntityIndexFeeder(brokers=args.kafka_brokers).start()
+        # SLA self-healing: probe monitors victim availability; watchdog
+        # auto-rolls-back enforcement if business stays down too long.
+        from stair.sidecar.sla_probe import get_sla_probe
+        from stair.sidecar.sla_watchdog import get_sla_watchdog
+        sla_probe = get_sla_probe()
+        sla_probe.start()
+        sla_watchdog = get_sla_watchdog()
+        sla_watchdog.start()
         print(f"[STAIR] kafka: brokers={args.kafka_brokers} topic={args.kafka_topic}")
         print(f"[STAIR] starting Kafka consumer — waiting for Incidents...")
         print(f"[STAIR] (Ctrl+C to stop)")

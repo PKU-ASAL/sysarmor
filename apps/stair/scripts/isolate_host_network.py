@@ -1,11 +1,9 @@
 import ipaddress
 from typing import Any, Callable
 
-from common import docker_exec, emit_result, parse_common_args
-
+from common import emit_result, host_exec, llm4pb_host_chain, parse_common_args, q
 
 PLACEHOLDER_ALLOW_SUBNET = "IR-MGMT-SUBNET-PLACEHOLDER"
-BACKEND_CANDIDATES = ("iptables", "iptables-nft", "nft")
 
 
 def _dedupe(values: list[str]) -> list[str]:
@@ -59,211 +57,6 @@ def normalize_block_ips(raw_block_ips: Any) -> tuple[list[str], list[str]]:
     return accepted, rejected
 
 
-def detect_backend(
-    container_name: str,
-    docker_exec_fn: Callable[..., Any],
-) -> tuple[str | None, list[dict[str, Any]]]:
-    diagnostics: list[dict[str, Any]] = []
-    for backend in BACKEND_CANDIDATES:
-        result = docker_exec_fn(
-            container_name,
-            f"set -eu\ncommand -v {backend} >/dev/null 2>&1",
-        )
-        diagnostics.append(
-            {
-                "backend": backend,
-                "exit_code": result.returncode,
-                "stdout": (result.stdout or "").strip(),
-                "stderr": (result.stderr or "").strip(),
-            }
-        )
-        if result.returncode == 0:
-            return backend, diagnostics
-    return None, diagnostics
-
-
-def apply_isolation_rules(
-    container_name: str,
-    backend: str,
-    allow_subnets: list[str],
-    docker_exec_fn: Callable[..., Any],
-    block_ips: list[str] | None = None,
-) -> tuple[bool, dict[str, Any]]:
-    if block_ips is None:
-        block_ips = []
-    allow_networks = [ipaddress.ip_network(subnet, strict=False) for subnet in allow_subnets]
-    ipv4_subnets = [str(net) for net in allow_networks if net.version == 4]
-    ipv6_subnets = [str(net) for net in allow_networks if net.version == 6]
-    ipv4_block = [ip for ip in block_ips if ipaddress.ip_address(ip).version == 4]
-    ipv6_block = [ip for ip in block_ips if ipaddress.ip_address(ip).version == 6]
-
-    if backend in {"iptables", "iptables-nft"}:
-        command_lines = [
-            "set -eu",
-            # OUTPUT chain — block outbound
-            "CHAIN=LLM4PB_ISOLATE_OUT",
-            f"{backend} -N \"$CHAIN\" 2>/dev/null || true",
-            f"{backend} -F \"$CHAIN\"",
-            f"{backend} -C OUTPUT -j \"$CHAIN\" 2>/dev/null || {backend} -I OUTPUT 1 -j \"$CHAIN\"",
-            f"{backend} -A \"$CHAIN\" -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT",
-            f"{backend} -A \"$CHAIN\" -o lo -j ACCEPT",
-        ]
-        for ip in ipv4_block:
-            command_lines.append(f"{backend} -A \"$CHAIN\" -d {ip} -j DROP")
-        for subnet in ipv4_subnets:
-            command_lines.append(f"{backend} -A \"$CHAIN\" -d {subnet} -j ACCEPT")
-        command_lines.extend(
-            [
-                f"{backend} -A \"$CHAIN\" -j DROP",
-                f"{backend} -S \"$CHAIN\"",
-                f"{backend} -S OUTPUT",
-            ]
-        )
-        # INPUT chain — block inbound (critical for stopping reattacks)
-        command_lines.extend(
-            [
-                "IN_CHAIN=LLM4PB_ISOLATE_IN",
-                f"{backend} -N \"$IN_CHAIN\" 2>/dev/null || true",
-                f"{backend} -F \"$IN_CHAIN\"",
-                f"{backend} -C INPUT -j \"$IN_CHAIN\" 2>/dev/null || {backend} -I INPUT 1 -j \"$IN_CHAIN\"",
-                f"{backend} -A \"$IN_CHAIN\" -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT",
-                f"{backend} -A \"$IN_CHAIN\" -i lo -j ACCEPT",
-            ]
-        )
-        for ip in ipv4_block:
-            command_lines.append(f"{backend} -A \"$IN_CHAIN\" -s {ip} -j DROP")
-        for subnet in ipv4_subnets:
-            command_lines.append(f"{backend} -A \"$IN_CHAIN\" -s {subnet} -j ACCEPT")
-        command_lines.extend(
-            [
-                f"{backend} -A \"$IN_CHAIN\" -j DROP",
-                f"{backend} -S \"$IN_CHAIN\"",
-                f"{backend} -S INPUT",
-            ]
-        )
-        if ipv6_subnets or ipv6_block:
-            ip6_backend = "ip6tables" if backend == "iptables" else "ip6tables-nft"
-            command_lines.extend(
-                [
-                    "CHAIN6=LLM4PB_ISOLATE6_OUT",
-                    f"{ip6_backend} -N \"$CHAIN6\" 2>/dev/null || true",
-                    f"{ip6_backend} -F \"$CHAIN6\"",
-                    f"{ip6_backend} -C OUTPUT -j \"$CHAIN6\" 2>/dev/null || {ip6_backend} -I OUTPUT 1 -j \"$CHAIN6\"",
-                    f"{ip6_backend} -A \"$CHAIN6\" -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT",
-                    f"{ip6_backend} -A \"$CHAIN6\" -o lo -j ACCEPT",
-                ]
-            )
-            for ip in ipv6_block:
-                command_lines.append(f"{ip6_backend} -A \"$CHAIN6\" -d {ip} -j DROP")
-            for subnet in ipv6_subnets:
-                command_lines.append(f"{ip6_backend} -A \"$CHAIN6\" -d {subnet} -j ACCEPT")
-            command_lines.extend(
-                [
-                    f"{ip6_backend} -A \"$CHAIN6\" -j DROP",
-                    f"{ip6_backend} -S \"$CHAIN6\"",
-                    f"{ip6_backend} -S OUTPUT",
-                    "IN_CHAIN6=LLM4PB_ISOLATE6_IN",
-                    f"{ip6_backend} -N \"$IN_CHAIN6\" 2>/dev/null || true",
-                    f"{ip6_backend} -F \"$IN_CHAIN6\"",
-                    f"{ip6_backend} -C INPUT -j \"$IN_CHAIN6\" 2>/dev/null || {ip6_backend} -I INPUT 1 -j \"$IN_CHAIN6\"",
-                    f"{ip6_backend} -A \"$IN_CHAIN6\" -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT",
-                    f"{ip6_backend} -A \"$IN_CHAIN6\" -i lo -j ACCEPT",
-                ]
-            )
-            for ip in ipv6_block:
-                command_lines.append(f"{ip6_backend} -A \"$IN_CHAIN6\" -s {ip} -j DROP")
-            for subnet in ipv6_subnets:
-                command_lines.append(f"{ip6_backend} -A \"$IN_CHAIN6\" -s {subnet} -j ACCEPT")
-            command_lines.extend(
-                [
-                    f"{ip6_backend} -A \"$IN_CHAIN6\" -j DROP",
-                    f"{ip6_backend} -S \"$IN_CHAIN6\"",
-                    f"{ip6_backend} -S INPUT",
-                ]
-            )
-        result = docker_exec_fn(container_name, "\n".join(command_lines))
-    elif backend == "nft":
-        ipv4_subnets = [subnet for subnet in allow_subnets if ipaddress.ip_network(subnet, strict=False).version == 4]
-        ipv6_subnets = [subnet for subnet in allow_subnets if ipaddress.ip_network(subnet, strict=False).version == 6]
-        ipv4_block = [ip for ip in block_ips if ipaddress.ip_address(ip).version == 4]
-        ipv6_block = [ip for ip in block_ips if ipaddress.ip_address(ip).version == 6]
-
-        command_lines = [
-            "set -eu",
-            "nft list table inet llm4playbook >/dev/null 2>&1 || nft add table inet llm4playbook",
-            "nft 'add chain inet llm4playbook output_hook { type filter hook output priority 0; policy accept; }' 2>/dev/null || true",
-            "nft flush chain inet llm4playbook output_hook",
-            "nft add rule inet llm4playbook output_hook ct state established,related accept",
-            "nft add rule inet llm4playbook output_hook oif lo accept",
-        ]
-        for ip in ipv4_block:
-            command_lines.append(f"nft add rule inet llm4playbook output_hook ip daddr {ip} drop")
-        for ip in ipv6_block:
-            command_lines.append(f"nft add rule inet llm4playbook output_hook ip6 daddr {ip} drop")
-        if ipv4_subnets:
-            command_lines.append(
-                "nft add rule inet llm4playbook output_hook ip daddr { "
-                + ", ".join(ipv4_subnets)
-                + " } accept"
-            )
-        if ipv6_subnets:
-            command_lines.append(
-                "nft add rule inet llm4playbook output_hook ip6 daddr { "
-                + ", ".join(ipv6_subnets)
-                + " } accept"
-            )
-        command_lines.extend(
-            [
-                "nft add rule inet llm4playbook output_hook drop",
-                "nft list chain inet llm4playbook output_hook",
-            ]
-        )
-        # INPUT chain — block inbound traffic (e.g. reattack from kali)
-        command_lines.extend(
-            [
-                "nft 'add chain inet llm4playbook input_hook { type filter hook input priority 0; policy accept; }' 2>/dev/null || true",
-                "nft flush chain inet llm4playbook input_hook",
-                "nft add rule inet llm4playbook input_hook ct state established,related accept",
-                "nft add rule inet llm4playbook input_hook iif lo accept",
-            ]
-        )
-        for ip in ipv4_block:
-            command_lines.append(f"nft add rule inet llm4playbook input_hook ip saddr {ip} drop")
-        for ip in ipv6_block:
-            command_lines.append(f"nft add rule inet llm4playbook input_hook ip6 saddr {ip} drop")
-        if ipv4_subnets:
-            command_lines.append(
-                "nft add rule inet llm4playbook input_hook ip saddr { "
-                + ", ".join(ipv4_subnets)
-                + " } accept"
-            )
-        if ipv6_subnets:
-            command_lines.append(
-                "nft add rule inet llm4playbook input_hook ip6 saddr { "
-                + ", ".join(ipv6_subnets)
-                + " } accept"
-            )
-        command_lines.extend(
-            [
-                "nft add rule inet llm4playbook input_hook drop",
-                "nft list chain inet llm4playbook input_hook",
-            ]
-        )
-        result = docker_exec_fn(container_name, "\n".join(command_lines))
-    else:
-        return False, {
-            "exit_code": None,
-            "stdout": "",
-            "stderr": f"Unsupported firewall backend selected: {backend}",
-        }
-
-    return result.returncode == 0, {
-        "exit_code": result.returncode,
-        "stdout": (result.stdout or "").strip(),
-        "stderr": (result.stderr or "").strip(),
-    }
-
-
 def validate_no_attacker_in_allowlist(
     allow_subnets: list[str],
     block_ips: list[str],
@@ -307,10 +100,88 @@ def find_broad_allowlist_warnings(
     return warnings
 
 
+def _resolve_ip(exec_fn: Callable[..., Any], container_name: str, field: str) -> str:
+    result = exec_fn(
+        f"docker inspect {q(container_name)} --format "
+        f"'{{{{range .NetworkSettings.Networks}}}}{{{{.{field}}}}}{{{{end}}}}'"
+    )
+    return (result.stdout or "").strip()
+
+
+def apply_isolation_rules_host(
+    container_name: str,
+    allow_subnets: list[str],
+    block_ips: list[str],
+    exec_fn: Callable[..., Any],
+) -> tuple[bool, dict[str, Any]]:
+    """Apply isolation on the HOST netfilter, scoped to the container's IP.
+
+    Victim images carry no iptables and in-container rules are
+    attacker-removable, so network isolation belongs on the host DOCKER-USER
+    chain. Semantics preserved from the in-container version: explicit
+    block_ips DROP before allowlist ACCEPT, ESTABLISHED/RELATED survive,
+    both directions isolated, final policy DROP.
+    """
+    cip = _resolve_ip(exec_fn, container_name, "IPAddress")
+    if not cip:
+        return False, {"exit_code": None, "stdout": "", "stderr": f"cannot resolve IP for container {container_name}"}
+    gateway = _resolve_ip(exec_fn, container_name, "Gateway") or "10.204.0.1"
+    out_chain = llm4pb_host_chain(container_name, "ISO", exec_fn)
+    in_chain = llm4pb_host_chain(container_name, "ISOIN", exec_fn)
+
+    lines = ["set -eu"]
+    lines.extend(
+        [
+            f"iptables -N {out_chain} 2>/dev/null || true",
+            f"iptables -F {out_chain}",
+            f"iptables -C DOCKER-USER -s {cip} -j {out_chain} 2>/dev/null || iptables -I DOCKER-USER 1 -s {cip} -j {out_chain}",
+            f"iptables -A {out_chain} -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT",
+            f"iptables -A {out_chain} -d {gateway} -j ACCEPT",
+        ]
+    )
+    for ip in block_ips:
+        lines.append(f"iptables -A {out_chain} -d {q(ip)} -j DROP")
+    for subnet in allow_subnets:
+        lines.append(f"iptables -A {out_chain} -d {q(subnet)} -j ACCEPT")
+    lines.append(f"iptables -A {out_chain} -j DROP")
+    lines.extend(
+        [
+            f"iptables -N {in_chain} 2>/dev/null || true",
+            f"iptables -F {in_chain}",
+            f"iptables -C DOCKER-USER -d {cip} -j {in_chain} 2>/dev/null || iptables -I DOCKER-USER 1 -d {cip} -j {in_chain}",
+            f"iptables -A {in_chain} -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT",
+            f"iptables -A {in_chain} -s {gateway} -j ACCEPT",
+        ]
+    )
+    for ip in block_ips:
+        lines.append(f"iptables -A {in_chain} -s {q(ip)} -j DROP")
+    for subnet in allow_subnets:
+        lines.append(f"iptables -A {in_chain} -s {q(subnet)} -j ACCEPT")
+    lines.append(f"iptables -A {in_chain} -j DROP")
+    lines.extend(
+        [
+            f"iptables -S {out_chain}",
+            f"iptables -S {in_chain}",
+            "iptables -S DOCKER-USER",
+        ]
+    )
+
+    result = exec_fn("\n".join(lines))
+    details = {
+        "exit_code": result.returncode,
+        "stdout": (result.stdout or "").strip(),
+        "stderr": (result.stderr or "").strip(),
+        "container_ip": cip,
+        "out_chain": out_chain,
+        "in_chain": in_chain,
+    }
+    return result.returncode == 0, details
+
+
 def execute_isolation(
     container_name: str,
     args: dict[str, Any],
-    docker_exec_fn: Callable[..., Any] = docker_exec,
+    exec_fn: Callable[..., Any] = host_exec,
 ) -> tuple[str, dict[str, Any]]:
     diagnostics: dict[str, Any] = {"requested_args": args}
     try:
@@ -337,38 +208,25 @@ def execute_isolation(
     if broad_allowlist_warnings:
         diagnostics["allowlist_scope_warnings"] = broad_allowlist_warnings
 
-    backend, probe_diagnostics = detect_backend(container_name, docker_exec_fn)
-    diagnostics["backend_probe"] = probe_diagnostics
-    if backend is None:
-        return "failed", {
-            "applied_backend": None,
-            "allow_subnets": allow_subnets,
-            "verification_output": "",
-            "diagnostics": {
-                **diagnostics,
-                "error": "No supported firewall backend found (iptables/iptables-nft/nft).",
-            },
-        }
-
-    success, apply_details = apply_isolation_rules(container_name, backend, allow_subnets, docker_exec_fn, block_ips=block_ips)
+    success, apply_details = apply_isolation_rules_host(container_name, allow_subnets, block_ips, exec_fn)
     diagnostics["apply_details"] = apply_details
     if not success:
         return "failed", {
-            "applied_backend": backend,
+            "applied_backend": "host-iptables",
             "allow_subnets": allow_subnets,
             "verification_output": apply_details.get("stdout", ""),
             "diagnostics": diagnostics,
         }
 
     return "success", {
-        "applied_backend": backend,
+        "applied_backend": "host-iptables",
         "allow_subnets": allow_subnets,
         "verification_output": apply_details.get("stdout", ""),
         "diagnostics": diagnostics,
         "applied_controls": [
             {
                 "control": "network_isolation",
-                "backend": backend,
+                "backend": "host-iptables",
                 "allow_subnets": allow_subnets,
                 "block_ips": block_ips,
             }
@@ -377,7 +235,7 @@ def execute_isolation(
         "validated_controls": [
             {
                 "control": "network_isolation",
-                "backend": backend,
+                "backend": "host-iptables",
                 "allow_subnets": allow_subnets,
                 "block_ips": block_ips,
                 "validation": "firewall_rules_applied",

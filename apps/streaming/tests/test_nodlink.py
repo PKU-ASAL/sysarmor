@@ -12,7 +12,7 @@ from streaming.detectors.contracts import DetectorDelta
 from streaming.graph.state import ProvenanceGraph
 from streaming.detection.analysis import analyze
 from streaming.detectors.nodlink.state import Campaign, NodlinkState
-from streaming.detectors.nodlink.terminal import Terminal, terminals_from_signals
+from streaming.detectors.nodlink.terminal import Terminal, terminals_from_signals, RULE_TERMINAL_DIGEST
 from streaming.detectors.nodlink.campaign import update_campaigns
 
 
@@ -369,6 +369,72 @@ def model_signal(process_id, event_id):
     signal.labels["benchmark_run"] = "run-a"
     signal.labels["policy_profile"] = "collection-hybrid"
     return signal
+
+
+def rule_signal(rule_name, process_id, event_id, stage=signal_pb2.SIGNAL_STAGE_CANDIDATE):
+    signal = endpoint_signal(
+        rule_name, "lin-a", process(process_id),
+        detector_kind=signal_pb2.DETECTOR_KIND_RULE,
+        stage=stage,
+        signal_id="sig-rule-" + rule_name + "-" + process_id,
+    )
+    signal.rule_id = rule_name
+    signal.event_refs.append(event_id)
+    signal.local_rarity = 1
+    return signal
+
+
+class RuleTerminalTest(unittest.TestCase):
+    def test_rule_candidate_and_conclusion_signals_form_terminals(self):
+        signals = (
+            rule_signal("web_runtime_spawns_shell", "p-curl", "exec-curl"),
+            rule_signal(
+                "payload_dropped", "p-bash", "exec-bash",
+                stage=signal_pb2.SIGNAL_STAGE_CONCLUSION,
+            ),
+        )
+        terminals, rejected = terminals_from_signals(signals)
+        self.assertEqual((), rejected)
+        self.assertEqual(2, len(terminals))
+        for terminal in terminals:
+            self.assertEqual(RULE_TERMINAL_DIGEST, terminal.model_digest)
+
+    def test_rule_terminals_from_different_rules_merge_into_one_campaign(self):
+        events = causal_events()
+        graph = ProvenanceGraph.from_events(events)
+        signals = (
+            rule_signal("web_runtime_spawns_shell", "p-curl", "exec-curl"),
+            rule_signal("payload_dropped", "p-bash", "exec-bash"),
+        )
+        result = NodlinkDetector().analyze(DetectorInputs(
+            events=tuple(events), graph=graph, signals=signals,
+            delta=DetectorDelta(new_signals=signals),
+        ))
+        state = NodlinkState.decode(result.state_update)
+        self.assertEqual(1, len(state.campaigns))
+        campaign = state.campaigns[0]
+        self.assertEqual(2, len(campaign.terminals))
+        self.assertEqual(RULE_TERMINAL_DIGEST, campaign.model_digest)
+
+    def test_model_signal_without_identity_still_rejected(self):
+        bare = endpoint_signal(
+            "model_anomaly", "lin-a", process("p-curl"),
+            detector_kind=signal_pb2.DETECTOR_KIND_MODEL,
+        )
+        bare.event_refs.append("exec-curl")
+        terminals, rejected = terminals_from_signals((bare,))
+        self.assertEqual((), terminals)
+        self.assertEqual("incomplete_model_identity", rejected[0].reason)
+
+    def test_isolated_rule_terminal_does_not_form_eligible_campaign(self):
+        events = causal_events()
+        graph = ProvenanceGraph.from_events(events)
+        single = (rule_signal("web_runtime_spawns_shell", "p-curl", "exec-curl"),)
+        result = NodlinkDetector().analyze(DetectorInputs(
+            events=tuple(events), graph=graph, signals=single,
+            delta=DetectorDelta(new_signals=single),
+        ))
+        self.assertEqual((), result.derived_signals)
 
 
 if __name__ == "__main__":

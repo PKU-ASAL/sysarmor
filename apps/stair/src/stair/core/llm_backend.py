@@ -307,9 +307,11 @@ class APIBackend(BaseLLMBackend):
 
             except requests.exceptions.Timeout as e:
                 print(f"[API Warning] Timeout on attempt {attempt + 1}/{self.max_retries}: {e}")
+                _touch_heartbeat_safe()
                 time.sleep(backoff)
             except Exception as e:
                 print(f"[API Warning] Attempt {attempt + 1} failed: {e}")
+                _touch_heartbeat_safe()
                 time.sleep(backoff)
 
         print("[API Critical] All retries failed.")
@@ -432,3 +434,17 @@ class LocalHFBackend(BaseLLMBackend):
                 error=str(e),
             )
             return {}
+
+
+def _touch_heartbeat_safe():
+    """Touch the heartbeat file from within the LLM retry loop.
+
+    The keeper kills STAIR if the heartbeat goes stale for >480s; a single
+    LLM step with 3 x 180s retries can exceed that. Touching on every retry
+    tells the keeper we're still working, not hung.
+    """
+    try:
+        from stair.sidecar.incident_consumer import touch_heartbeat
+        touch_heartbeat()
+    except Exception:
+        pass

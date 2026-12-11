@@ -77,6 +77,22 @@ func parseCommandTarget(target string) []string {
 	if err := json.Unmarshal([]byte(trimmed), &entries); err == nil {
 		return entries
 	}
+	// STAIR sends target as [{"type": "hostname", "value": "...", "role": "victim"}] —
+	// an array of objects. The []string unmarshal fails on this, causing the whole
+	// JSON string to be treated as a single entry (never matching any container).
+	// Extract the identity value from each object instead.
+	var objects []map[string]any
+	if err := json.Unmarshal([]byte(trimmed), &objects); err == nil {
+		var values []string
+		for _, obj := range objects {
+			for _, key := range []string{"value", "hostname", "host", "container_name", "container"} {
+				if val, ok := obj[key].(string); ok && val != "" {
+					values = append(values, val)
+				}
+			}
+		}
+		return values
+	}
 	return []string{trimmed}
 }
 
@@ -167,27 +183,50 @@ func ResolveTargetContainer(target string) (string, bool) {
 	return matched[0], true
 }
 
-// ClearPoliciesForContainer removes all loaded enforcement policies so
-// remediation scripts can execute inside the container without being
-// SIGKILLed by an earlier containment action. The docker_exec helper
-// spawns /bin/sh inside the container, which matches any active kill
-// policy's argv[0] Prefix matcher; the YAML source files are cleaned up
-// after loading, so namespace-level matching is not possible — we clear
-// all enforcement policies, which is safe because script execution
-// happens in remediation phases (containment already completed) and the
-// next incident will recreate needed policies.
+// ClearPoliciesForContainer removes the binary-prefix kill policies for
+// the container: every script's /bin/sh wrapper matches them. Artifact
+// tripwire policies survive — a script that never touches the attack
+// files cannot trip them (R10: a blanket clear here silently disarmed
+// containment and the attacker's shell outlived the kill policy).
 func (b *Backend) ClearPoliciesForContainer(containerID string) {
+	b.clearKillPolicies(containerID, false)
+}
+
+// ClearFilePoliciesForContainer removes artifact-tripwire policies as
+// well, for scripts that read/write/delete attack files inside the
+// container (they would trip the tripwire themselves).
+func (b *Backend) ClearFilePoliciesForContainer(containerID string) {
+	b.clearKillPolicies(containerID, true)
+}
+
+func (b *Backend) clearKillPolicies(containerID string, includeArtifact bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	output, err := exec.CommandContext(ctx, b.Bundle.TetraPath, "tracingpolicy", "list").CombinedOutput()
 	if err != nil {
 		return
 	}
+	scoped := containerID
+	if len(scoped) > 8 {
+		scoped = scoped[:8]
+	}
+	// Every script's /bin/sh wrapper matches kill-prefix, so it always
+	// goes; kill-artifact only fires on file touches, so it stays unless
+	// this script itself touches files.
+	prefixes := []string{"stair-enforce-kill-prefix-" + scoped + "-"}
+	if includeArtifact {
+		prefixes = append(prefixes, "stair-enforce-kill-artifact-"+scoped+"-")
+	}
 	for _, line := range strings.Split(string(output), "\n") {
 		fields := strings.Fields(line)
-		if len(fields) < 11 || !strings.HasPrefix(fields[1], "stair-enforce-kill-process-") {
+		if len(fields) < 11 {
 			continue
 		}
-		_ = exec.CommandContext(ctx, b.Bundle.TetraPath, "tracingpolicy", "delete", fields[1]).Run()
+		for _, p := range prefixes {
+			if strings.HasPrefix(fields[1], p) {
+				_ = exec.CommandContext(ctx, b.Bundle.TetraPath, "tracingpolicy", "delete", fields[1]).Run()
+				break
+			}
+		}
 	}
 }
