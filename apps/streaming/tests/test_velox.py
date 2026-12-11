@@ -113,7 +113,7 @@ class VeloxDetectorTest(unittest.TestCase):
         ))
 
         conclusion = result.derived_signals[0]
-        self.assertEqual(signal_pb2.DETECTOR_KIND_GRAPH, conclusion.detector_kind)
+        self.assertEqual(signal_pb2.DETECTOR_KIND_MODEL, conclusion.detector_kind)
         self.assertEqual(signal_pb2.SIGNAL_STAGE_CONCLUSION, conclusion.stage)
         self.assertEqual(signal_pb2.SIGNAL_WHERE_CLOUD, conclusion.where)
         self.assertEqual(["signal-p-a"], list(conclusion.signal_refs))

@@ -14,7 +14,7 @@ Velox 的原始思想是「预测 provenance 边的类型，预测误差即异�
   → score ≥ threshold → Model Candidate(FeatureSchemaV4, model_ref=model:process-profile-velox)
 ```
 
-云端 `velox` Detector 只消费 `FeatureSchemaV4` 的候选，用自适应 P95 分位阈值把显著偏离近期行为的候选提升为 `GRAPH+CONCLUSION Signal`。
+云端 `velox` Detector 只消费 `FeatureSchemaV4` 的候选，用自适应 P95 分位阈值把显著偏离近期行为的候选提升为 `MODEL+CONCLUSION Signal`。
 
 与 VAE/nodlink 基线的关系是**并列可插拔**：
 

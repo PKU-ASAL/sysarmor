@@ -6,7 +6,7 @@ single process-anomaly model on the endpoint, so this Detector does not train
 or load a second model: it reuses the endpoint MODEL+CANDIDATE ScoreSignal --
 whose ``local_rarity`` already carries the endpoint anomaly score -- and applies
 a bounded, adaptive quantile threshold to promote the outstanding candidates to
-a cloud Graph Conclusion. No provenance-graph correlation is performed.
+a cloud Model Conclusion. It performs no provenance-graph correlation;
 """
 
 from __future__ import annotations
@@ -162,7 +162,7 @@ def _conclusion(candidate, score):
         name="velox_anomaly",
         where=signal_pb2.SIGNAL_WHERE_CLOUD,
         stage=signal_pb2.SIGNAL_STAGE_CONCLUSION,
-        detector_kind=signal_pb2.DETECTOR_KIND_GRAPH,
+        detector_kind=signal_pb2.DETECTOR_KIND_MODEL,
         base_risk=_risk(score),
         local_rarity=score,
         event_refs=sorted(set(source.event_refs)),
