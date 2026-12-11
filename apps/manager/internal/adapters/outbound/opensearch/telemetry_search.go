@@ -55,6 +55,10 @@ func searchIndex(index domaintelemetry.Index) string {
 func searchExactFields(values map[string]string) map[string]string {
 	result := make(map[string]string, len(values)+1)
 	for field, value := range values {
+		if field == "event.id" {
+			result["id"] = value
+			continue
+		}
 		if field != "@timestamp" && field != "tenant_id" {
 			field += ".keyword"
 		}
