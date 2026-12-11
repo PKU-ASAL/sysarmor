@@ -82,7 +82,7 @@ func (b *Backend) Subscribe(ctx context.Context, intent contract.CollectionInten
 			}
 			rawRef := rawRefForLine(line)
 			for _, event := range events {
-				if !b.matchesIntentBehavior(event.GetBehavior()) {
+				if !b.matchesIntentEvent(event) {
 					continue
 				}
 				if !b.matchesScope(event) {

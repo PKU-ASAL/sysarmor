@@ -150,19 +150,34 @@ func (a *collectionPolicyApplication) PublishCollection(candidate applicationpol
 }
 
 func applyCollectionScope(policy *policymodel.CollectionPolicy, requested applicationpolicy.CollectionScope, sensorConfig config.SensorConfig) error {
-	if policy.ScopeType == "" && requested.Type != "" {
-		policy.ScopeType = requested.Type
-		policy.ScopeSelector = requested.Selector
-	}
-	if policy.ScopeType != "" {
-		return nil
-	}
-	fallback, err := sensorConfig.EffectiveScope()
+	localScope, err := sensorConfig.EffectiveScope()
 	if err != nil {
 		return err
 	}
-	policy.ScopeType = fallback.Type
-	policy.ScopeSelector = fallback.Selector
+
+	desired := localScope
+	if requested.Type != "" {
+		desired = config.RuntimeScope{Type: requested.Type, Selector: requested.Selector}
+	}
+	if policy.ScopeType != "" || policy.ScopeSelector != "" {
+		desired = config.RuntimeScope{Type: policy.ScopeType, Selector: policy.ScopeSelector}
+	}
+
+	if localScope.Type != "host" && desired != localScope {
+		return fmt.Errorf("collection policy scope %s/%q exceeds or changes configured agent scope %s/%q", desired.Type, desired.Selector, localScope.Type, localScope.Selector)
+	}
+	if requested.Type != "" && desired != (config.RuntimeScope{Type: requested.Type, Selector: requested.Selector}) {
+		return fmt.Errorf("collection policy scope %s/%q differs from requested scope %s/%q", desired.Type, desired.Selector, requested.Type, requested.Selector)
+	}
+	if localScope.Type == "host" && requested.Type == "" && policy.ScopeType == "" && policy.ScopeSelector == "" {
+		return nil
+	}
+
+	typeValue, selector, err := contract.NormalizeScope(desired.Type, desired.Selector)
+	if err != nil {
+		return err
+	}
+	policy.ScopeType, policy.ScopeSelector = typeValue, selector
 	return nil
 }
 

@@ -94,10 +94,10 @@ func (a *endpointPolicyApplication) prepare(endpoint policymodel.EndpointPolicy,
 	if err != nil {
 		return nil, err
 	}
-	endpoint.Collection = collection
 	if err := applyCollectionScope(&collection, applicationpolicy.CollectionScope{}, a.policy.config.Sensor); err != nil {
 		return nil, err
 	}
+	endpoint.Collection = collection
 	intent, err := agentpolicy.CollectionPolicyIntent(collection)
 	if err != nil {
 		return nil, err

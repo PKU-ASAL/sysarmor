@@ -2,6 +2,7 @@ package tetragon
 
 import (
 	"encoding/json"
+	"net"
 	"strconv"
 	"strings"
 	"time"
@@ -130,7 +131,7 @@ func kprobeEventToSensor(env envelope, kp kprobeEvent, raw string) *sensorv1.Sen
 		for _, arg := range kp.Args {
 			if arg.Sockaddr != nil && arg.Sockaddr.Addr != "" && arg.Sockaddr.Port != 0 {
 				return sensorEvent(env, kp.Process, kp.Parent, domainevent.BehaviorNetworkConnect, &sensorv1.RawObject{
-					Dst: arg.Sockaddr.Addr + ":" + strconv.FormatUint(uint64(arg.Sockaddr.Port), 10),
+					Dst: net.JoinHostPort(arg.Sockaddr.Addr, strconv.FormatUint(uint64(arg.Sockaddr.Port), 10)),
 				}, raw)
 			}
 		}
