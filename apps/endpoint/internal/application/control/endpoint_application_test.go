@@ -61,6 +61,23 @@ func TestEndpointControlDelegatesStandaloneActivation(t *testing.T) {
 	}
 }
 
+func TestEndpointPolicyResultDoesNotDegradeForAbsentResourceSection(t *testing.T) {
+	result := endpointApplicationResult(
+		PolicyIdentity{TenantID: "tenant-a", AgentID: "agent-a"},
+		"request-a",
+		controlEndpointCandidate{id: "endpoint-a"},
+		applicationpolicy.EndpointReport{Status: "applied", Message: "endpoint policy applied"},
+	)
+	if result.Status != "applied" {
+		t.Fatalf("status=%q, want applied", result.Status)
+	}
+	for _, section := range result.Sections {
+		if section.Name == "resource" {
+			t.Fatalf("endpoint policy has no resource field; unexpected section: %+v", section)
+		}
+	}
+}
+
 func TestEndpointControlMapsManagedPending(t *testing.T) {
 	application := &endpointApplicationFake{
 		candidate: controlEndpointCandidate{id: "endpoint-a"},

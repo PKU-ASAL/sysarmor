@@ -1,134 +1,68 @@
+"""Synchronous bulk transport; pending writes belong to Flink managed state."""
+
+import hashlib
 import json
-import threading
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 
 class OpenSearchProjector:
-    def __init__(
-        self,
-        base_url: str,
-        timeout_seconds: float = 10.0,
-        batch_size: int = 100,
-        flush_interval_seconds: float = 0.5,
-    ):
-        self._base_url = base_url.rstrip("/")
+    def __init__(self, base_url: str, timeout_seconds: float = 10.0):
+        self._base_url = base_url.rstrip('/')
         self._timeout = timeout_seconds
-        self._batch_size = max(1, batch_size)
-        self._batch = []
-        self._lock = threading.Lock()
-        self._closed = False
-        self._error = None
-        self._stop = threading.Event()
-        self._flush_interval = max(0.01, flush_interval_seconds)
-        self._thread = threading.Thread(target=self._flush_loop, daemon=True)
-        self._thread.start()
-        self._flushed_batches = 0
-        self._flushed_documents = 0
 
-    def __getstate__(self):
-        return {
-            "_base_url": self._base_url,
-            "_timeout": self._timeout,
-            "_batch_size": self._batch_size,
-            "_batch": self._batch,
-            "_flush_interval": self._flush_interval,
-        }
-
-    def __setstate__(self, state):
-        self._base_url = state["_base_url"]
-        self._timeout = state["_timeout"]
-        self._batch_size = state["_batch_size"]
-        self._batch = state["_batch"]
-        self._flush_interval = state["_flush_interval"]
-        self._flushed_batches = 0
-        self._flushed_documents = 0
-        self._lock = threading.Lock()
-        self._closed = False
-        self._error = None
-        self._stop = threading.Event()
-        self._thread = threading.Thread(target=self._flush_loop, daemon=True)
-        self._thread.start()
-
-    def put(self, document: bytes) -> None:
-        payload = json.loads(document)
-        kind = payload.get("projection_kind")
-        _index_for(kind)
-        identity = payload.get("id", "").strip()
-        if not identity:
-            raise ValueError("projected document id is required")
-        with self._lock:
-            self._raise_error()
-            if self._closed:
-                raise RuntimeError("OpenSearch projector is closed")
-            self._batch.append((kind, identity, document))
-            should_flush = len(self._batch) >= self._batch_size
-        if should_flush:
-            self.flush()
-
-    def flush(self) -> None:
-        with self._lock:
-            self._raise_error()
-            batch, self._batch = self._batch, []
-        if not batch:
-            return
-        lines = []
-        for kind, identity, document in batch:
-            lines.extend(
-                (
-                    json.dumps({"index": {"_index": _index_for(kind), "_id": identity}}),
-                    document.decode(),
-                )
-            )
+    def write_batch(self, documents: list[bytes]) -> list[str | None]:
+        if not documents:
+            return []
         request = Request(
-            f"{self._base_url}/_bulk",
-            data=("\n".join(lines) + "\n").encode(),
-            method="POST",
-            headers={"Content-Type": "application/x-ndjson"},
+            f'{self._base_url}/_bulk', data=b''.join(bulk_entry(doc) for doc in documents),
+            method='POST', headers={'Content-Type': 'application/x-ndjson'},
         )
         try:
             with urlopen(request, timeout=self._timeout) as response:
-                if response.status < 200 or response.status >= 300:
-                    raise RuntimeError(f"OpenSearch projection status {response.status}")
-            with self._lock:
-                self._flushed_batches += 1
-                self._flushed_documents += len(batch)
-        except (HTTPError, URLError, RuntimeError) as error:
-            with self._lock:
-                self._batch = batch + self._batch
-                self._error = error
-            raise RuntimeError("OpenSearch projection request failed") from error
+                if not 200 <= response.status < 300:
+                    raise RuntimeError(f'OpenSearch projection status {response.status}')
+                payload = json.loads(response.read())
+            return _results(payload, len(documents))
+        except (HTTPError, URLError, OSError, ValueError) as error:
+            raise RuntimeError('OpenSearch projection request failed') from error
 
-    def close(self) -> None:
-        self.flush()
-        with self._lock:
-            self._closed = True
-        self._stop.set()
-        self._thread.join(timeout=self._flush_interval * 2)
 
-    def _flush_loop(self) -> None:
-        while not self._stop.wait(self._flush_interval):
-            try:
-                self.flush()
-            except RuntimeError:
-                return
+def bulk_entry(document: bytes) -> bytes:
+    payload = json.loads(document)
+    kind, identity = payload.get('projection_kind'), payload.get('id', '')
+    if not isinstance(identity, str) or not identity.strip():
+        raise ValueError('projected document id is required')
+    if kind == 'event':
+        tenant, agent = payload.get('tenant_id'), payload.get('agent_id')
+        if not tenant or not agent:
+            raise ValueError('event projection requires tenant and agent')
+        material = json.dumps([tenant, agent, identity], separators=(',', ':')).encode()
+        identity = 'event:' + hashlib.sha256(material).hexdigest()
+    action = {'index': {'_index': _index_for(kind), '_id': identity}}
+    return json.dumps(action, separators=(',', ':')).encode() + b'\n' + document + b'\n'
 
-    def _raise_error(self) -> None:
-        if self._error is not None:
-            raise RuntimeError("OpenSearch projection request failed") from self._error
 
-    def metrics(self) -> dict[str, int]:
-        with self._lock:
-            return {
-                "pending_documents": len(self._batch),
-                "flushed_batches": self._flushed_batches,
-                "flushed_documents": self._flushed_documents,
-            }
+def _results(payload, count):
+    items = payload.get('items') if isinstance(payload, dict) else None
+    if not isinstance(items, list) or len(items) != count:
+        raise RuntimeError('OpenSearch bulk response does not match request')
+    results = []
+    for item in items:
+        result = item.get('index', {}) if isinstance(item, dict) else {}
+        status = result.get('status')
+        if not isinstance(status, int):
+            raise RuntimeError('OpenSearch bulk item status is missing')
+        if status in {401, 403, 404, 408, 429} or status >= 500:
+            raise RuntimeError(f'OpenSearch bulk retryable status {status}')
+        if 200 <= status < 300:
+            results.append(None)
+        else:
+            results.append(json.dumps(result, sort_keys=True))
+    return results
 
 
 def _index_for(kind: str) -> str:
-    if kind == "signal":
-        return "sysarmor-signals-write"
-    if kind == "incident":
-        return "sysarmor-incidents-write"
-    raise ValueError("unsupported projected document kind")
+    if kind in {'signal', 'incident', 'event'}:
+        return f'sysarmor-{kind}s-write'
+    raise ValueError('unsupported projected document kind')

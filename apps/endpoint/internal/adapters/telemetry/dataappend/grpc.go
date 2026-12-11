@@ -45,13 +45,30 @@ func NewGRPCAppenderWithTLS(manager string, timeout time.Duration, token string,
 }
 
 func (u *GRPCAppender) SendBatch(batch *dataplanev1.DataBatch) (*dataplanev1.DataAck, error) {
+	return u.SendBatchContext(context.Background(), batch)
+}
+
+func (u *GRPCAppender) SendBatchContext(ctx context.Context, batch *dataplanev1.DataBatch) (*dataplanev1.DataAck, error) {
+	ctx, cancel := context.WithTimeout(ctx, u.timeout)
+	defer cancel()
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	stream, err := u.streamClientLocked()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	stream, err := u.streamClientLocked(ctx)
 	if err != nil {
 		u.closeLocked()
 		return nil, err
 	}
+	finished := make(chan struct{})
+	cancelStream := u.cancel
+	stop := context.AfterFunc(ctx, func() { cancelStream(); close(finished) })
+	defer func() {
+		if !stop() {
+			<-finished
+		}
+	}()
 	if err := stream.Send(batch); err != nil {
 		u.closeLocked()
 		return nil, err
@@ -67,11 +84,11 @@ func (u *GRPCAppender) SendBatch(batch *dataplanev1.DataBatch) (*dataplanev1.Dat
 	return ack, nil
 }
 
-func (u *GRPCAppender) streamClientLocked() (dataplanev1.AgentDataPlaneService_StreamBatchesClient, error) {
+func (u *GRPCAppender) streamClientLocked(ctx context.Context) (dataplanev1.AgentDataPlaneService_StreamBatchesClient, error) {
 	if u.stream != nil {
 		return u.stream, nil
 	}
-	dialCtx, cancelDial := context.WithTimeout(context.Background(), u.timeout)
+	dialCtx, cancelDial := context.WithTimeout(ctx, u.timeout)
 	defer cancelDial()
 	if u.token != "" {
 		dialCtx = metadata.AppendToOutgoingContext(dialCtx, "x-sysarmor-agent-token", u.token)

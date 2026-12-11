@@ -41,6 +41,7 @@ def source(env, topic: str, group_id: str, config: StreamingConfig):
         .set_bootstrap_servers(config.brokers)
         .set_topics(topic)
         .set_group_id(group_id)
+        .set_property("isolation.level", "read_committed")
         .set_starting_offsets(
             KafkaOffsetsInitializer.committed_offsets(KafkaOffsetResetStrategy.EARLIEST)
         )

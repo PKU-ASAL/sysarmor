@@ -247,6 +247,122 @@ func (*NormalizedTelemetry_Event) isNormalizedTelemetry_Payload() {}
 
 func (*NormalizedTelemetry_Signal) isNormalizedTelemetry_Payload() {}
 
+type NormalizedTelemetryBatch struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	SchemaVersion     string                 `protobuf:"bytes,1,opt,name=schema_version,json=schemaVersion,proto3" json:"schema_version,omitempty"`
+	TenantId          string                 `protobuf:"bytes,2,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
+	AgentId           string                 `protobuf:"bytes,3,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	HostId            string                 `protobuf:"bytes,4,opt,name=host_id,json=hostId,proto3" json:"host_id,omitempty"`
+	BatchId           string                 `protobuf:"bytes,5,opt,name=batch_id,json=batchId,proto3" json:"batch_id,omitempty"`
+	PolicyId          string                 `protobuf:"bytes,6,opt,name=policy_id,json=policyId,proto3" json:"policy_id,omitempty"`
+	PolicyVersion     uint64                 `protobuf:"varint,7,opt,name=policy_version,json=policyVersion,proto3" json:"policy_version,omitempty"`
+	PolicyMode        string                 `protobuf:"bytes,8,opt,name=policy_mode,json=policyMode,proto3" json:"policy_mode,omitempty"`
+	Records           []*NormalizedTelemetry `protobuf:"bytes,9,rep,name=records,proto3" json:"records,omitempty"`
+	CreatedAtUnixNano int64                  `protobuf:"varint,10,opt,name=created_at_unix_nano,json=createdAtUnixNano,proto3" json:"created_at_unix_nano,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *NormalizedTelemetryBatch) Reset() {
+	*x = NormalizedTelemetryBatch{}
+	mi := &file_packages_contracts_proto_streaming_v1_streaming_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NormalizedTelemetryBatch) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NormalizedTelemetryBatch) ProtoMessage() {}
+
+func (x *NormalizedTelemetryBatch) ProtoReflect() protoreflect.Message {
+	mi := &file_packages_contracts_proto_streaming_v1_streaming_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NormalizedTelemetryBatch.ProtoReflect.Descriptor instead.
+func (*NormalizedTelemetryBatch) Descriptor() ([]byte, []int) {
+	return file_packages_contracts_proto_streaming_v1_streaming_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *NormalizedTelemetryBatch) GetSchemaVersion() string {
+	if x != nil {
+		return x.SchemaVersion
+	}
+	return ""
+}
+
+func (x *NormalizedTelemetryBatch) GetTenantId() string {
+	if x != nil {
+		return x.TenantId
+	}
+	return ""
+}
+
+func (x *NormalizedTelemetryBatch) GetAgentId() string {
+	if x != nil {
+		return x.AgentId
+	}
+	return ""
+}
+
+func (x *NormalizedTelemetryBatch) GetHostId() string {
+	if x != nil {
+		return x.HostId
+	}
+	return ""
+}
+
+func (x *NormalizedTelemetryBatch) GetBatchId() string {
+	if x != nil {
+		return x.BatchId
+	}
+	return ""
+}
+
+func (x *NormalizedTelemetryBatch) GetPolicyId() string {
+	if x != nil {
+		return x.PolicyId
+	}
+	return ""
+}
+
+func (x *NormalizedTelemetryBatch) GetPolicyVersion() uint64 {
+	if x != nil {
+		return x.PolicyVersion
+	}
+	return 0
+}
+
+func (x *NormalizedTelemetryBatch) GetPolicyMode() string {
+	if x != nil {
+		return x.PolicyMode
+	}
+	return ""
+}
+
+func (x *NormalizedTelemetryBatch) GetRecords() []*NormalizedTelemetry {
+	if x != nil {
+		return x.Records
+	}
+	return nil
+}
+
+func (x *NormalizedTelemetryBatch) GetCreatedAtUnixNano() int64 {
+	if x != nil {
+		return x.CreatedAtUnixNano
+	}
+	return 0
+}
+
 type DetectionPolicySnapshot struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	SchemaVersion string                 `protobuf:"bytes,1,opt,name=schema_version,json=schemaVersion,proto3" json:"schema_version,omitempty"`
@@ -260,7 +376,7 @@ type DetectionPolicySnapshot struct {
 
 func (x *DetectionPolicySnapshot) Reset() {
 	*x = DetectionPolicySnapshot{}
-	mi := &file_packages_contracts_proto_streaming_v1_streaming_proto_msgTypes[2]
+	mi := &file_packages_contracts_proto_streaming_v1_streaming_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -272,7 +388,7 @@ func (x *DetectionPolicySnapshot) String() string {
 func (*DetectionPolicySnapshot) ProtoMessage() {}
 
 func (x *DetectionPolicySnapshot) ProtoReflect() protoreflect.Message {
-	mi := &file_packages_contracts_proto_streaming_v1_streaming_proto_msgTypes[2]
+	mi := &file_packages_contracts_proto_streaming_v1_streaming_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -285,7 +401,7 @@ func (x *DetectionPolicySnapshot) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DetectionPolicySnapshot.ProtoReflect.Descriptor instead.
 func (*DetectionPolicySnapshot) Descriptor() ([]byte, []int) {
-	return file_packages_contracts_proto_streaming_v1_streaming_proto_rawDescGZIP(), []int{2}
+	return file_packages_contracts_proto_streaming_v1_streaming_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *DetectionPolicySnapshot) GetSchemaVersion() string {
@@ -334,6 +450,7 @@ type AnalysisArtifact struct {
 	//
 	//	*AnalysisArtifact_Signal
 	//	*AnalysisArtifact_Incident
+	//	*AnalysisArtifact_Event
 	Payload       isAnalysisArtifact_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -341,7 +458,7 @@ type AnalysisArtifact struct {
 
 func (x *AnalysisArtifact) Reset() {
 	*x = AnalysisArtifact{}
-	mi := &file_packages_contracts_proto_streaming_v1_streaming_proto_msgTypes[3]
+	mi := &file_packages_contracts_proto_streaming_v1_streaming_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -353,7 +470,7 @@ func (x *AnalysisArtifact) String() string {
 func (*AnalysisArtifact) ProtoMessage() {}
 
 func (x *AnalysisArtifact) ProtoReflect() protoreflect.Message {
-	mi := &file_packages_contracts_proto_streaming_v1_streaming_proto_msgTypes[3]
+	mi := &file_packages_contracts_proto_streaming_v1_streaming_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -366,7 +483,7 @@ func (x *AnalysisArtifact) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AnalysisArtifact.ProtoReflect.Descriptor instead.
 func (*AnalysisArtifact) Descriptor() ([]byte, []int) {
-	return file_packages_contracts_proto_streaming_v1_streaming_proto_rawDescGZIP(), []int{3}
+	return file_packages_contracts_proto_streaming_v1_streaming_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *AnalysisArtifact) GetSchemaVersion() string {
@@ -429,6 +546,15 @@ func (x *AnalysisArtifact) GetIncident() *v13.Incident {
 	return nil
 }
 
+func (x *AnalysisArtifact) GetEvent() *v1.CanonicalEvent {
+	if x != nil {
+		if x, ok := x.Payload.(*AnalysisArtifact_Event); ok {
+			return x.Event
+		}
+	}
+	return nil
+}
+
 type isAnalysisArtifact_Payload interface {
 	isAnalysisArtifact_Payload()
 }
@@ -441,9 +567,15 @@ type AnalysisArtifact_Incident struct {
 	Incident *v13.Incident `protobuf:"bytes,6,opt,name=incident,proto3,oneof"`
 }
 
+type AnalysisArtifact_Event struct {
+	Event *v1.CanonicalEvent `protobuf:"bytes,8,opt,name=event,proto3,oneof"`
+}
+
 func (*AnalysisArtifact_Signal) isAnalysisArtifact_Payload() {}
 
 func (*AnalysisArtifact_Incident) isAnalysisArtifact_Payload() {}
+
+func (*AnalysisArtifact_Event) isAnalysisArtifact_Payload() {}
 
 type RejectedTelemetry struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -459,7 +591,7 @@ type RejectedTelemetry struct {
 
 func (x *RejectedTelemetry) Reset() {
 	*x = RejectedTelemetry{}
-	mi := &file_packages_contracts_proto_streaming_v1_streaming_proto_msgTypes[4]
+	mi := &file_packages_contracts_proto_streaming_v1_streaming_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -471,7 +603,7 @@ func (x *RejectedTelemetry) String() string {
 func (*RejectedTelemetry) ProtoMessage() {}
 
 func (x *RejectedTelemetry) ProtoReflect() protoreflect.Message {
-	mi := &file_packages_contracts_proto_streaming_v1_streaming_proto_msgTypes[4]
+	mi := &file_packages_contracts_proto_streaming_v1_streaming_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -484,7 +616,7 @@ func (x *RejectedTelemetry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RejectedTelemetry.ProtoReflect.Descriptor instead.
 func (*RejectedTelemetry) Descriptor() ([]byte, []int) {
-	return file_packages_contracts_proto_streaming_v1_streaming_proto_rawDescGZIP(), []int{4}
+	return file_packages_contracts_proto_streaming_v1_streaming_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *RejectedTelemetry) GetSchemaVersion() string {
@@ -539,7 +671,7 @@ type LateTelemetry struct {
 
 func (x *LateTelemetry) Reset() {
 	*x = LateTelemetry{}
-	mi := &file_packages_contracts_proto_streaming_v1_streaming_proto_msgTypes[5]
+	mi := &file_packages_contracts_proto_streaming_v1_streaming_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -551,7 +683,7 @@ func (x *LateTelemetry) String() string {
 func (*LateTelemetry) ProtoMessage() {}
 
 func (x *LateTelemetry) ProtoReflect() protoreflect.Message {
-	mi := &file_packages_contracts_proto_streaming_v1_streaming_proto_msgTypes[5]
+	mi := &file_packages_contracts_proto_streaming_v1_streaming_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -564,7 +696,7 @@ func (x *LateTelemetry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LateTelemetry.ProtoReflect.Descriptor instead.
 func (*LateTelemetry) Descriptor() ([]byte, []int) {
-	return file_packages_contracts_proto_streaming_v1_streaming_proto_rawDescGZIP(), []int{5}
+	return file_packages_contracts_proto_streaming_v1_streaming_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *LateTelemetry) GetTelemetry() *NormalizedTelemetry {
@@ -593,7 +725,7 @@ type DetectionFailure struct {
 
 func (x *DetectionFailure) Reset() {
 	*x = DetectionFailure{}
-	mi := &file_packages_contracts_proto_streaming_v1_streaming_proto_msgTypes[6]
+	mi := &file_packages_contracts_proto_streaming_v1_streaming_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -605,7 +737,7 @@ func (x *DetectionFailure) String() string {
 func (*DetectionFailure) ProtoMessage() {}
 
 func (x *DetectionFailure) ProtoReflect() protoreflect.Message {
-	mi := &file_packages_contracts_proto_streaming_v1_streaming_proto_msgTypes[6]
+	mi := &file_packages_contracts_proto_streaming_v1_streaming_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -618,7 +750,7 @@ func (x *DetectionFailure) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DetectionFailure.ProtoReflect.Descriptor instead.
 func (*DetectionFailure) Descriptor() ([]byte, []int) {
-	return file_packages_contracts_proto_streaming_v1_streaming_proto_rawDescGZIP(), []int{6}
+	return file_packages_contracts_proto_streaming_v1_streaming_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *DetectionFailure) GetTelemetry() *NormalizedTelemetry {
@@ -661,7 +793,7 @@ type ProjectionFailure struct {
 
 func (x *ProjectionFailure) Reset() {
 	*x = ProjectionFailure{}
-	mi := &file_packages_contracts_proto_streaming_v1_streaming_proto_msgTypes[7]
+	mi := &file_packages_contracts_proto_streaming_v1_streaming_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -673,7 +805,7 @@ func (x *ProjectionFailure) String() string {
 func (*ProjectionFailure) ProtoMessage() {}
 
 func (x *ProjectionFailure) ProtoReflect() protoreflect.Message {
-	mi := &file_packages_contracts_proto_streaming_v1_streaming_proto_msgTypes[7]
+	mi := &file_packages_contracts_proto_streaming_v1_streaming_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -686,7 +818,7 @@ func (x *ProjectionFailure) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProjectionFailure.ProtoReflect.Descriptor instead.
 func (*ProjectionFailure) Descriptor() ([]byte, []int) {
-	return file_packages_contracts_proto_streaming_v1_streaming_proto_rawDescGZIP(), []int{7}
+	return file_packages_contracts_proto_streaming_v1_streaming_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ProjectionFailure) GetArtifact() *AnalysisArtifact {
@@ -744,13 +876,26 @@ const file_packages_contracts_proto_streaming_v1_streaming_proto_rawDesc = "" +
 	"\acontext\x18\x02 \x01(\v2$.sysarmor.streaming.v1.RecordContextR\acontext\x129\n" +
 	"\x05event\x18\x03 \x01(\v2!.sysarmor.event.v1.CanonicalEventH\x00R\x05event\x124\n" +
 	"\x06signal\x18\x04 \x01(\v2\x1a.sysarmor.signal.v1.SignalH\x00R\x06signalB\t\n" +
-	"\apayload\"\xe4\x01\n" +
+	"\apayload\"\x89\x03\n" +
+	"\x18NormalizedTelemetryBatch\x12%\n" +
+	"\x0eschema_version\x18\x01 \x01(\tR\rschemaVersion\x12\x1b\n" +
+	"\ttenant_id\x18\x02 \x01(\tR\btenantId\x12\x19\n" +
+	"\bagent_id\x18\x03 \x01(\tR\aagentId\x12\x17\n" +
+	"\ahost_id\x18\x04 \x01(\tR\x06hostId\x12\x19\n" +
+	"\bbatch_id\x18\x05 \x01(\tR\abatchId\x12\x1b\n" +
+	"\tpolicy_id\x18\x06 \x01(\tR\bpolicyId\x12%\n" +
+	"\x0epolicy_version\x18\a \x01(\x04R\rpolicyVersion\x12\x1f\n" +
+	"\vpolicy_mode\x18\b \x01(\tR\n" +
+	"policyMode\x12D\n" +
+	"\arecords\x18\t \x03(\v2*.sysarmor.streaming.v1.NormalizedTelemetryR\arecords\x12/\n" +
+	"\x14created_at_unix_nano\x18\n" +
+	" \x01(\x03R\x11createdAtUnixNano\"\xe4\x01\n" +
 	"\x17DetectionPolicySnapshot\x12%\n" +
 	"\x0eschema_version\x18\x01 \x01(\tR\rschemaVersion\x12\x1b\n" +
 	"\ttenant_id\x18\x02 \x01(\tR\btenantId\x12\x1b\n" +
 	"\tpolicy_id\x18\x03 \x01(\tR\bpolicyId\x12%\n" +
 	"\x0epolicy_version\x18\x04 \x01(\x04R\rpolicyVersion\x12A\n" +
-	"\tdetection\x18\x05 \x01(\v2#.sysarmor.policy.v1.DetectionPolicyR\tdetection\"\xf6\x02\n" +
+	"\tdetection\x18\x05 \x01(\v2#.sysarmor.policy.v1.DetectionPolicyR\tdetection\"\xb1\x03\n" +
 	"\x10AnalysisArtifact\x12%\n" +
 	"\x0eschema_version\x18\x01 \x01(\tR\rschemaVersion\x12\x1b\n" +
 	"\ttenant_id\x18\x02 \x01(\tR\btenantId\x12,\n" +
@@ -758,7 +903,8 @@ const file_packages_contracts_proto_streaming_v1_streaming_proto_rawDesc = "" +
 	"\x15observed_at_unix_nano\x18\x04 \x01(\x03R\x12observedAtUnixNano\x12>\n" +
 	"\acontext\x18\a \x01(\v2$.sysarmor.streaming.v1.RecordContextR\acontext\x124\n" +
 	"\x06signal\x18\x05 \x01(\v2\x1a.sysarmor.signal.v1.SignalH\x00R\x06signal\x12<\n" +
-	"\bincident\x18\x06 \x01(\v2\x1e.sysarmor.incident.v1.IncidentH\x00R\bincidentB\t\n" +
+	"\bincident\x18\x06 \x01(\v2\x1e.sysarmor.incident.v1.IncidentH\x00R\bincident\x129\n" +
+	"\x05event\x18\b \x01(\v2!.sysarmor.event.v1.CanonicalEventH\x00R\x05eventB\t\n" +
 	"\apayload\"\xc8\x01\n" +
 	"\x11RejectedTelemetry\x12%\n" +
 	"\x0eschema_version\x18\x01 \x01(\tR\rschemaVersion\x12\x1b\n" +
@@ -796,39 +942,42 @@ func file_packages_contracts_proto_streaming_v1_streaming_proto_rawDescGZIP() []
 	return file_packages_contracts_proto_streaming_v1_streaming_proto_rawDescData
 }
 
-var file_packages_contracts_proto_streaming_v1_streaming_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_packages_contracts_proto_streaming_v1_streaming_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_packages_contracts_proto_streaming_v1_streaming_proto_goTypes = []any{
-	(*RecordContext)(nil),           // 0: sysarmor.streaming.v1.RecordContext
-	(*NormalizedTelemetry)(nil),     // 1: sysarmor.streaming.v1.NormalizedTelemetry
-	(*DetectionPolicySnapshot)(nil), // 2: sysarmor.streaming.v1.DetectionPolicySnapshot
-	(*AnalysisArtifact)(nil),        // 3: sysarmor.streaming.v1.AnalysisArtifact
-	(*RejectedTelemetry)(nil),       // 4: sysarmor.streaming.v1.RejectedTelemetry
-	(*LateTelemetry)(nil),           // 5: sysarmor.streaming.v1.LateTelemetry
-	(*DetectionFailure)(nil),        // 6: sysarmor.streaming.v1.DetectionFailure
-	(*ProjectionFailure)(nil),       // 7: sysarmor.streaming.v1.ProjectionFailure
-	nil,                             // 8: sysarmor.streaming.v1.RecordContext.LabelsEntry
-	(*v1.CanonicalEvent)(nil),       // 9: sysarmor.event.v1.CanonicalEvent
-	(*v11.Signal)(nil),              // 10: sysarmor.signal.v1.Signal
-	(*v12.DetectionPolicy)(nil),     // 11: sysarmor.policy.v1.DetectionPolicy
-	(*v13.Incident)(nil),            // 12: sysarmor.incident.v1.Incident
+	(*RecordContext)(nil),            // 0: sysarmor.streaming.v1.RecordContext
+	(*NormalizedTelemetry)(nil),      // 1: sysarmor.streaming.v1.NormalizedTelemetry
+	(*NormalizedTelemetryBatch)(nil), // 2: sysarmor.streaming.v1.NormalizedTelemetryBatch
+	(*DetectionPolicySnapshot)(nil),  // 3: sysarmor.streaming.v1.DetectionPolicySnapshot
+	(*AnalysisArtifact)(nil),         // 4: sysarmor.streaming.v1.AnalysisArtifact
+	(*RejectedTelemetry)(nil),        // 5: sysarmor.streaming.v1.RejectedTelemetry
+	(*LateTelemetry)(nil),            // 6: sysarmor.streaming.v1.LateTelemetry
+	(*DetectionFailure)(nil),         // 7: sysarmor.streaming.v1.DetectionFailure
+	(*ProjectionFailure)(nil),        // 8: sysarmor.streaming.v1.ProjectionFailure
+	nil,                              // 9: sysarmor.streaming.v1.RecordContext.LabelsEntry
+	(*v1.CanonicalEvent)(nil),        // 10: sysarmor.event.v1.CanonicalEvent
+	(*v11.Signal)(nil),               // 11: sysarmor.signal.v1.Signal
+	(*v12.DetectionPolicy)(nil),      // 12: sysarmor.policy.v1.DetectionPolicy
+	(*v13.Incident)(nil),             // 13: sysarmor.incident.v1.Incident
 }
 var file_packages_contracts_proto_streaming_v1_streaming_proto_depIdxs = []int32{
-	8,  // 0: sysarmor.streaming.v1.RecordContext.labels:type_name -> sysarmor.streaming.v1.RecordContext.LabelsEntry
+	9,  // 0: sysarmor.streaming.v1.RecordContext.labels:type_name -> sysarmor.streaming.v1.RecordContext.LabelsEntry
 	0,  // 1: sysarmor.streaming.v1.NormalizedTelemetry.context:type_name -> sysarmor.streaming.v1.RecordContext
-	9,  // 2: sysarmor.streaming.v1.NormalizedTelemetry.event:type_name -> sysarmor.event.v1.CanonicalEvent
-	10, // 3: sysarmor.streaming.v1.NormalizedTelemetry.signal:type_name -> sysarmor.signal.v1.Signal
-	11, // 4: sysarmor.streaming.v1.DetectionPolicySnapshot.detection:type_name -> sysarmor.policy.v1.DetectionPolicy
-	0,  // 5: sysarmor.streaming.v1.AnalysisArtifact.context:type_name -> sysarmor.streaming.v1.RecordContext
-	10, // 6: sysarmor.streaming.v1.AnalysisArtifact.signal:type_name -> sysarmor.signal.v1.Signal
-	12, // 7: sysarmor.streaming.v1.AnalysisArtifact.incident:type_name -> sysarmor.incident.v1.Incident
-	1,  // 8: sysarmor.streaming.v1.LateTelemetry.telemetry:type_name -> sysarmor.streaming.v1.NormalizedTelemetry
-	1,  // 9: sysarmor.streaming.v1.DetectionFailure.telemetry:type_name -> sysarmor.streaming.v1.NormalizedTelemetry
-	3,  // 10: sysarmor.streaming.v1.ProjectionFailure.artifact:type_name -> sysarmor.streaming.v1.AnalysisArtifact
-	11, // [11:11] is the sub-list for method output_type
-	11, // [11:11] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	10, // 2: sysarmor.streaming.v1.NormalizedTelemetry.event:type_name -> sysarmor.event.v1.CanonicalEvent
+	11, // 3: sysarmor.streaming.v1.NormalizedTelemetry.signal:type_name -> sysarmor.signal.v1.Signal
+	1,  // 4: sysarmor.streaming.v1.NormalizedTelemetryBatch.records:type_name -> sysarmor.streaming.v1.NormalizedTelemetry
+	12, // 5: sysarmor.streaming.v1.DetectionPolicySnapshot.detection:type_name -> sysarmor.policy.v1.DetectionPolicy
+	0,  // 6: sysarmor.streaming.v1.AnalysisArtifact.context:type_name -> sysarmor.streaming.v1.RecordContext
+	11, // 7: sysarmor.streaming.v1.AnalysisArtifact.signal:type_name -> sysarmor.signal.v1.Signal
+	13, // 8: sysarmor.streaming.v1.AnalysisArtifact.incident:type_name -> sysarmor.incident.v1.Incident
+	10, // 9: sysarmor.streaming.v1.AnalysisArtifact.event:type_name -> sysarmor.event.v1.CanonicalEvent
+	1,  // 10: sysarmor.streaming.v1.LateTelemetry.telemetry:type_name -> sysarmor.streaming.v1.NormalizedTelemetry
+	1,  // 11: sysarmor.streaming.v1.DetectionFailure.telemetry:type_name -> sysarmor.streaming.v1.NormalizedTelemetry
+	4,  // 12: sysarmor.streaming.v1.ProjectionFailure.artifact:type_name -> sysarmor.streaming.v1.AnalysisArtifact
+	13, // [13:13] is the sub-list for method output_type
+	13, // [13:13] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_packages_contracts_proto_streaming_v1_streaming_proto_init() }
@@ -840,9 +989,10 @@ func file_packages_contracts_proto_streaming_v1_streaming_proto_init() {
 		(*NormalizedTelemetry_Event)(nil),
 		(*NormalizedTelemetry_Signal)(nil),
 	}
-	file_packages_contracts_proto_streaming_v1_streaming_proto_msgTypes[3].OneofWrappers = []any{
+	file_packages_contracts_proto_streaming_v1_streaming_proto_msgTypes[4].OneofWrappers = []any{
 		(*AnalysisArtifact_Signal)(nil),
 		(*AnalysisArtifact_Incident)(nil),
+		(*AnalysisArtifact_Event)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -850,7 +1000,7 @@ func file_packages_contracts_proto_streaming_v1_streaming_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_packages_contracts_proto_streaming_v1_streaming_proto_rawDesc), len(file_packages_contracts_proto_streaming_v1_streaming_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   9,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

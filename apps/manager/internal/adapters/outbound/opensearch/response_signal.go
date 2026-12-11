@@ -29,7 +29,7 @@ func (resolver ResponseSignalResolver) Resolve(ctx context.Context, request mana
 		return domainresponse.Command{}, failure.New(failure.NotFound, "signal not found")
 	}
 	documents, err := resolver.searcher.Search(ctx, SearchRequest{Index: SignalsReadAlias, Size: 2,
-		Exact: map[string]string{"tenant_id": request.Actor.TenantID.String(), "id": query.SignalID}})
+		Exact: map[string]string{"tenant_id": request.Actor.TenantID.String(), "agent_id": query.AgentID, "id": query.SignalID}})
 	if err != nil {
 		return domainresponse.Command{}, fmt.Errorf("read response signal: %w", err)
 	}
@@ -53,6 +53,7 @@ type signalEntity struct {
 type responseSignal struct {
 	ID       string            `json:"id"`
 	TenantID string            `json:"tenant_id"`
+	AgentID  string            `json:"agent_id"`
 	Name     string            `json:"name"`
 	Labels   map[string]string `json:"labels"`
 	Entities []signalEntity    `json:"entities"`
@@ -64,7 +65,7 @@ func mapResponseSignal(raw []byte, request managerapp.RequestContext, query resp
 	if err := json.Unmarshal(raw, &signal); err != nil {
 		return domainresponse.Command{}, false, fmt.Errorf("decode response signal: %w", err)
 	}
-	if signal.ID != query.SignalID || signal.TenantID != request.Actor.TenantID.String() {
+	if signal.ID != query.SignalID || signal.TenantID != request.Actor.TenantID.String() || signal.AgentID != query.AgentID {
 		return domainresponse.Command{}, false, nil
 	}
 	if err := json.Unmarshal(raw, &fields); err != nil {

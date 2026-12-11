@@ -160,7 +160,7 @@ flowchart LR
   CloudSignal --> Converge
   Evidence --> Incident["Incident + Evidence 子图"]
   Converge --> Incident
-  Current -->|"Event + Endpoint Signal"| Projection["确定性 OpenSearch 投影"]
+  Current -->|"Endpoint Signal + 被证据引用的 Event"| Projection["确定性 OpenSearch 投影"]
   CloudSignal --> Projection
   Incident --> Projection
 ```
@@ -193,8 +193,7 @@ flowchart LR
   Policy["detection-policy.v1<br/>compacted"] -->|"Broadcast State"| Detection
   Detection --> Artifact["analysis artifact.v1"]
   Detection --> Late["telemetry late.v1"]
-  Normalized --> Projection["Projection Job<br/>确定性 OpenSearch 投影"]
-  Artifact --> Projection
+  Artifact --> Projection["Projection Job<br/>确定性 OpenSearch 投影"]
   Projection --> Search["OpenSearch"]
 ```
 
@@ -202,7 +201,9 @@ flowchart LR
 
 1. **Normalize Job** 消费原始 DataBatch，复验 Protobuf、tenant、策略版本和 Candidate 当前触发 Event 强引用，生成具有确定性身份和 event time 的规范化记录。永久非法输入写入 rejection Topic；临时依赖错误不能被伪装成拒绝。
 2. **Detection Job** 按 `tenant_id + analysis_scope` 分区，以 keyed state 保存有界 Event、ProvenanceEdge、Candidate seed、rarity 和 feature 状态。它使用 event-time watermark、timer 和显式淘汰策略产生 Cloud Signal、Evidence 和 Incident，不从 OpenSearch 回读历史，不查询 PostgreSQL。
-3. **Projection Job** 消费规范化事实和分析产物，以确定性文档 ID 写入 OpenSearch。投影采用 at-least-once 交付和幂等覆盖；重复输入不能放大逻辑 Event、Signal、Evidence 或 Incident。
+3. **Projection Job** 消费分析产物，其中包含 Signal、Incident，以及检测证据子图或 Conclusion 直接引用的 Event。Candidate 单独不触发 Event 留存。Detection 在既有计算结果产生后，从当前有效状态提取原始 Event 与上下文，不增加检测调用或图重建，也不依赖 Incident 是否已收敛。缺失引用输出 `evidence_event_unavailable`，不能伪造事实。
+
+Projection 按固定 32 个桶共享批次，以 100 条、1 MiB 编码体或 500 ms 处理时间定时器触发同步 bulk。待写 artifact 与 timer 保存于 Flink keyed state；逐项确认成功后才输出 projected 文档并清理状态。临时失败使任务失败恢复，永久文档失败进入失败 Topic；超限单文档明确拒绝，不静默截断。Kafka 消费者使用 `read_committed`，端到端可见延迟包含上游事务 checkpoint 等待。Event 的物理文档身份包含 tenant、Agent 和原始 Event ID，正文保留原始 ID；重放允许重复写入，不增加逻辑 Event 数量。
 
 任务之间只使用版本化 Kafka 合同，不直接调用彼此，也不共享进程内状态。基线与实验 Detection Job 可以用独立 consumer group、checkpoint 路径和输出 Topic 消费同一规范化输入；实验 Job 不能写入生产 artifact Topic。首版只维护以上三类职责，不为每一种 Event、Signal 或算法创建独立 Topic。
 
@@ -217,7 +218,7 @@ checkpoint 和 savepoint 只依赖 S3-compatible 接口，路径按稳定 Job ID
 - Normalize 和 Detection 的 Kafka source offset 与 Kafka sink 输出由同一 Flink checkpoint 协调；失败从最后成功 checkpoint 重放。
 - Projection 只有在 OpenSearch 请求成功后才能确认对应输入进度；局部成功通过确定性文档 ID 安全重放。
 - checkpoint 只保存恢复所需的有界状态，不能充当永久安全数据仓库。
-- 超出实时允许迟到范围的事实仍需投影，并进入明确的 late-data 流；不得静默丢弃或倒灌已经关闭的实时窗口。
+- 超出实时允许迟到范围的事实进入明确的 late-data 流；不会自动补入已经关闭的检测窗口，也不保证被后续证据留存。无法解析的证据引用必须明确报告缺口。
 - 生产健康通过 Flink/Kafka/OpenTelemetry 指标表达，包括输入、拒绝、迟到、投影、checkpoint、恢复、backpressure、watermark 和 state size；不得为观测指标建立逐 Signal PostgreSQL 表。
 
 迁移完成必须同时满足：真实 JobManager 和 TaskManager 运行三个 Job；TaskManager 与 JobManager 故障后可从 checkpoint 恢复；managed medium 的 Rule 等价性、Candidate 引用、graph recall 和 conclusion recall 达到既定门槛；PostgreSQL 中不存在 Worker 专属表或安全数据；旧 `sysarmor-worker` 命令、Bootstrap、Application、Adapter、镜像、配置、测试 fixture 和部署入口全部删除。

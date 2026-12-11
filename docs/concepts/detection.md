@@ -201,7 +201,7 @@ ISG（Information Subgraph）是 Nodlink 当前 Campaign 选中的节点和边�
 
 | 对象 | 位置 | 用途 |
 |---|---|---|
-| Event | Kafka、Flink state、OpenSearch | 事实和回放 |
+| Event | Kafka、Flink state；被检测证据或 Conclusion 引用的事实投影至 OpenSearch | 流式检测、有限期回放与证据查询 |
 | Signal | Kafka、Flink state、OpenSearch | 线索和结论 |
 | Detector | Streaming Python 进程 | 算法执行 |
 | DetectionResult | Detector 调用栈 | 一次计算返回值 |

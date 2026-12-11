@@ -55,7 +55,8 @@ handle_term() {
 
 wait_for_agent() {
   local deadline=$((SECONDS + READY_TIMEOUT))
-  until "$CTL_BIN" --socket "$SOCKET" --json agent health >/dev/null 2>&1; do
+  until "$CTL_BIN" --socket "$SOCKET" --json agent health 2>/dev/null |
+    jq -e '.status == "ok" and .sensor.running == true and .sensor.policyLoaded == true' >/dev/null 2>&1; do
     if ! kill -0 "$AGENT_PID" 2>/dev/null; then
       wait "$AGENT_PID" || true
       echo "[sysarmor-entrypoint][ERROR] Agent 在就绪前退出" >&2

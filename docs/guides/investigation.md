@@ -69,6 +69,9 @@ Endpoint Signal 在本地行为流附近生成，适合解释低延迟规则命�
 
 ## 第三步：回到 Event
 
+OpenSearch 仅保存检测证据子图引用与 Conclusion 直接引用的 Event 并集，不是全量采集档案。孤立 Candidate 的引用不保证可查询；原始事件已超出 Flink 有界状态时，`evidence_event_unavailable` 表示留存缺口。Manager 的历史重算使用该证据集合，不能作为完整输入重放或未告警行为的完整性证明。Kafka 和端侧数据另受各自保留期限约束。
+
+
 Event 是调查中的原子事实。检查行为类型、发生时间、Agent/主机、进程主体、对象、父进程稳定 ID、lineage、运行作用域、容器身份、标签和原始引用。
 
 回看 Event 时重点验证：

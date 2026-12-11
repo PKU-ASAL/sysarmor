@@ -96,6 +96,11 @@ func (s *Store) recoverSegments(ctx context.Context) error {
 			return err
 		}
 		for _, batch := range batches {
+			if len(batch.Batch.GetSignals()) > 0 {
+				if err := s.AppendSignals(ctx, batch.Batch.GetSignals()); err != nil {
+					return err
+				}
+			}
 			s.advanceSequenceCursor(batch.Batch)
 			s.batchPositions[batch.Position.BatchID] = batch.Position
 		}
@@ -109,6 +114,9 @@ func (s *Store) recoverSegments(ctx context.Context) error {
 			}
 			s.writer = writer
 		}
+	}
+	if _, err := s.PruneSignals(ctx); err != nil {
+		return err
 	}
 	return s.persistSequenceCursor(ctx)
 }

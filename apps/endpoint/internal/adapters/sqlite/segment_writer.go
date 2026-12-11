@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"time"
@@ -28,6 +29,9 @@ type segmentWriter struct {
 }
 
 func (s *Store) AppendBatch(ctx context.Context, batch *dataplanev1.DataBatch) (Position, error) {
+	if err := ctx.Err(); err != nil {
+		return Position{}, err
+	}
 	if batch == nil || batch.GetHeader().GetBatchId() == "" {
 		return Position{}, fmt.Errorf("data batch and batch id are required")
 	}
@@ -35,8 +39,13 @@ func (s *Store) AppendBatch(ctx context.Context, batch *dataplanev1.DataBatch) (
 	if err != nil {
 		return Position{}, err
 	}
-	s.segmentMu.Lock()
+	if err := s.segmentMu.LockContext(ctx); err != nil {
+		return Position{}, err
+	}
 	defer s.segmentMu.Unlock()
+	if err := s.repairWriter(ctx); err != nil {
+		return Position{}, err
+	}
 	if position, ok := s.batchPositions[batch.GetHeader().GetBatchId()]; ok {
 		return position, nil
 	}
@@ -51,8 +60,20 @@ func (s *Store) AppendBatch(ctx context.Context, batch *dataplanev1.DataBatch) (
 			return Position{}, err
 		}
 	}
+	return s.appendRecordLocked(ctx, batch, record, sequence)
+}
+
+func (s *Store) appendRecordLocked(ctx context.Context, batch *dataplanev1.DataBatch, record []byte, sequence uint64) (Position, error) {
 	position := Position{SegmentID: s.writer.id, RecordOffset: s.writer.size, BatchSequence: sequence, BatchID: batch.GetHeader().GetBatchId()}
-	if _, err := s.writer.file.Write(record); err != nil {
+	if err := ctx.Err(); err != nil {
+		return Position{}, err
+	}
+	s.recoveryRequired = true
+	n, err := s.writer.file.Write(record)
+	if err == nil && n != len(record) {
+		err = io.ErrShortWrite
+	}
+	if err != nil {
 		return Position{}, fmt.Errorf("append segment: %w", err)
 	}
 	s.writer.size += int64(len(record))
@@ -69,12 +90,18 @@ func (s *Store) AppendBatch(ctx context.Context, batch *dataplanev1.DataBatch) (
 		return Position{}, err
 	}
 	s.batchPositions[position.BatchID] = position
+	s.recoveryRequired = false
 	return position, nil
 }
 
 func (s *Store) Seal(ctx context.Context) error {
-	s.segmentMu.Lock()
+	if err := s.segmentMu.LockContext(ctx); err != nil {
+		return err
+	}
 	defer s.segmentMu.Unlock()
+	if err := s.repairWriter(ctx); err != nil {
+		return err
+	}
 	return s.sealLocked(ctx)
 }
 
@@ -96,13 +123,19 @@ func (s *Store) ensureWriter(ctx context.Context) error {
 		return err
 	}
 	s.writer = &segmentWriter{file: file, id: id, path: path, size: segmentHeaderSize}
-	return s.upsertSegment(ctx, s.writer, "open", 0)
+	s.recoveryRequired = true
+	err = s.upsertSegment(ctx, s.writer, "open", 0)
+	if err == nil {
+		s.recoveryRequired = false
+	}
+	return err
 }
 
 func (s *Store) sealLocked(ctx context.Context) error {
 	if s.writer == nil {
 		return nil
 	}
+	s.recoveryRequired = true
 	if err := s.writer.file.Sync(); err != nil {
 		return err
 	}
@@ -118,6 +151,7 @@ func (s *Store) sealLocked(ctx context.Context) error {
 		return err
 	}
 	s.writer = nil
+	s.recoveryRequired = false
 	return nil
 }
 
