@@ -283,13 +283,18 @@ func decodeRawDocument(raw json.RawMessage) (map[string]any, bool) {
 	return doc, true
 }
 
+// documentFieldValue 读取字段值；公开字段 event.id 在投影文档中存放于根字段 id。
+func documentFieldValue(doc map[string]any, field string) string {
+	value := strings.TrimSpace(documentString(doc, field))
+	if value == "" && field == "event.id" {
+		value = strings.TrimSpace(documentString(doc, "id"))
+	}
+	return value
+}
+
 func documentMatchesExact(doc map[string]any, exact map[string]string) bool {
 	for field, want := range exact {
-		got := strings.TrimSpace(documentString(doc, field))
-		if got == "" && field == "event.id" {
-			got = documentString(doc, "id")
-		}
-		if !strings.EqualFold(strings.TrimSpace(got), want) {
+		if !strings.EqualFold(documentFieldValue(doc, field), want) {
 			return false
 		}
 	}
@@ -339,13 +344,8 @@ func telemetryRowFromDocument(doc telemetryDocument) telemetrySearchRow {
 func telemetrySource(doc map[string]any) map[string]any {
 	source := map[string]any{}
 	for _, field := range []string{"event.id", "event.kind", "host.name", "event.summary", "event.tactic", "event.severity"} {
-		if value := documentString(doc, field); value != "" {
+		if value := documentFieldValue(doc, field); value != "" {
 			source[field] = value
-		}
-	}
-	if _, exists := source["event.id"]; !exists {
-		if id := documentString(doc, "id"); id != "" {
-			source["event.id"] = id
 		}
 	}
 	return source

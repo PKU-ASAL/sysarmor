@@ -31,6 +31,22 @@ func TestSearchByPublicEventIDReturnsProjectedID(t *testing.T) {
 	}
 }
 
+func TestSearchByPublicEventIDExcludesMismatchedID(t *testing.T) {
+	service := &searchServiceStub{documents: []domaintelemetry.IndexedDocument{{
+		Index:    domaintelemetry.IndexEvents,
+		Document: []byte("{\"id\":\"event-other\",\"tenant_id\":\"tenant-a\"}"),
+	}}}
+	handler := NewHandler(Options{Service: service, Resolve: searchResolver(t)})
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/search",
+		strings.NewReader("{\"indexes\":[\"events-*\"],\"query\":\"event.id:event-provider-probe-1\",\"limit\":10}"))
+	recorder := httptest.NewRecorder()
+	handler.Search(recorder, request)
+
+	if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), `"total":0`) {
+		t.Fatalf("status=%d body=%s", recorder.Code, recorder.Body.String())
+	}
+}
+
 func TestSearchUsesAuthenticatedTenantAndPreservesResponse(t *testing.T) {
 	service := &searchServiceStub{documents: []domaintelemetry.IndexedDocument{{
 		Index:    domaintelemetry.IndexEvents,
