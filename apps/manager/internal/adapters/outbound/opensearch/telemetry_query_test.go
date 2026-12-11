@@ -4,7 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"reflect"
 	"testing"
+	"time"
 
 	"github.com/sysarmor/sysarmor-next-project/apps/manager/internal/domain/failure"
 	domaintelemetry "github.com/sysarmor/sysarmor-next-project/apps/manager/internal/domain/telemetry"
@@ -129,4 +132,32 @@ func (stub *telemetryQuerySearcherStub) Search(_ context.Context, request Search
 	stub.request = request
 	stub.calls++
 	return stub.documents, stub.err
+}
+
+func TestTelemetrySearchReaderMapsPublicAgentIDToProjectedField(t *testing.T) {
+	searcher := &telemetryQuerySearcherStub{documents: []json.RawMessage{
+		json.RawMessage(`{"id":"signal-a","tenant_id":"tenant-a","agent_id":"agent-a"}`),
+	}}
+	reader := NewTelemetryReader(searcher)
+	result, err := reader.Search(context.Background(), tenant.ID("tenant-a"), ports.TelemetrySearchFilter{
+		Index: domaintelemetry.IndexSignals, Exact: map[string]string{"agent.id": "agent-a"}, Limit: 10,
+	})
+	if err != nil || len(result) != 1 || searcher.request.Exact["agent_id.keyword"] != "agent-a" {
+		t.Fatalf("result=%+v request=%+v error=%v", result, searcher.request, err)
+	}
+}
+
+func TestSignalTimeRangeMapsPublicTimestampToObservedNanoseconds(t *testing.T) {
+	from := time.Date(2026, time.November, 26, 14, 38, 30, 0, time.UTC)
+	to := time.Date(2026, time.November, 26, 16, 0, 0, 0, time.UTC)
+	got := timeRangeFilter(SearchRequest{
+		Index: SignalsReadAlias, TimeField: "@timestamp",
+		TimeFrom: from.Format(time.RFC3339Nano), TimeTo: to.Format(time.RFC3339Nano),
+	})
+	want := map[string]any{"range": map[string]any{"observed_at_unix_nano": map[string]any{
+		"gte": fmt.Sprint(from.UnixNano()), "lte": fmt.Sprint(to.UnixNano()),
+	}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("timeRangeFilter() = %#v, want %#v", got, want)
+	}
 }

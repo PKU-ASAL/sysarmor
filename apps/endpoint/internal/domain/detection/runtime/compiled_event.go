@@ -20,7 +20,7 @@ func newEventView(ev domainevent.Event) eventView {
 	view.monoNs = ev.MonoNS
 	view.processStableID = ev.Subject.StableID
 	view.processBinary = ev.Subject.Binary
-	view.processBinaryName = filepath.Base(ev.Subject.Binary)
+	view.processBinaryName = canonicalProcessBinaryName(ev.Subject.Binary)
 	view.processArgv = strings.Join(ev.Subject.Argv, " ")
 	if filepath.Base(ev.Subject.Binary) == "sudo" && ev.Subject.ArgvBoundariesTrusted {
 		view.processSudoCommand = sudoCommand(ev.Subject.Argv)
@@ -40,6 +40,20 @@ func newEventView(ev domainevent.Event) eventView {
 	view.scopeType = ev.Scope.Type
 	view.scopeSelector = ev.Scope.Selector
 	return view
+}
+
+// canonicalProcessBinaryName maps Windows executable filenames to the same
+// extensionless names used by shared detection contexts (for example,
+// curl.exe to curl), while preserving names such as python3.11 on Linux.
+func canonicalProcessBinaryName(binary string) string {
+	name := binary
+	if separator := strings.LastIndexAny(name, `/\\`); separator >= 0 {
+		name = name[separator+1:]
+	}
+	if extension := filepath.Ext(name); strings.EqualFold(extension, ".exe") {
+		return strings.ToLower(strings.TrimSuffix(name, extension))
+	}
+	return name
 }
 
 func (v eventView) field(field fieldID) string {

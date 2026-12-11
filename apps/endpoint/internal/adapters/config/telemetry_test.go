@@ -18,6 +18,20 @@ func TestResolveTelemetryUsesConfigBaselineAndPartialPolicy(t *testing.T) {
 	}
 }
 
+func TestLocalExportQueueCapacityBatchesIsBounded(t *testing.T) {
+	cfg := defaults()
+	cfg.Local.Export.QueueCapacityBatches = 256
+	if err := validateRuntimeLimits(cfg); err != nil {
+		t.Fatalf("valid queue capacity: %v", err)
+	}
+	for _, value := range []int{-1, 1025} {
+		cfg.Local.Export.QueueCapacityBatches = value
+		if err := validateRuntimeLimits(cfg); err == nil {
+			t.Fatalf("queue capacity %d accepted", value)
+		}
+	}
+}
+
 func TestResolveTelemetryRejectsOutOfBoundsPolicy(t *testing.T) {
 	baseline := TelemetryConfig{MaxBatchItems: 256, MaxBatchBytes: 256 << 10, FlushInterval: time.Second}
 	for name, policy := range map[string]policymodel.TelemetryPolicy{

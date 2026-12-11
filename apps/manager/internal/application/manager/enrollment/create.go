@@ -134,7 +134,7 @@ func validateCreateCommand(command CreateEnrollmentCommand) error {
 	if command.TTL <= 0 {
 		return failure.New(failure.InvalidArgument, "ttl must be positive")
 	}
-	if profile := strings.TrimSpace(command.Profile); profile != "" && profile != "linux-systemd" && profile != "linux-container" {
+	if profile := strings.TrimSpace(command.Profile); profile != "" && profile != "linux-systemd" && profile != "linux-container" && profile != "windows-etw" {
 		return failure.New(failure.InvalidArgument, "install profile is unsupported")
 	}
 	return nil

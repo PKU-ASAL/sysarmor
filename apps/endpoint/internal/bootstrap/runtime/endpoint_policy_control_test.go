@@ -243,7 +243,7 @@ func TestPendingManagerPolicyBecomesAppliedAfterSensorRecovery(t *testing.T) {
 	}
 }
 
-func TestManagedEndpointPolicyDoesNotReconfigureTelemetryBatcher(t *testing.T) {
+func TestManagedEndpointPolicyReconfiguresTelemetryBatcher(t *testing.T) {
 	store, runner, runtime, _ := setupPendingEndpointPolicyTest(t)
 	defer store.Close()
 	sensor := runner.Sensor.(*applyErrorSensor)
@@ -251,14 +251,15 @@ func TestManagedEndpointPolicyDoesNotReconfigureTelemetryBatcher(t *testing.T) {
 	batcher := telemetryadapter.NewBatcher(nil, 10, time.Hour, 2, 12345)
 	controller := newApplicationPolicyController(runner, runtime, batcher)
 	command := managedPolicyCommand("managed", 5)
+	command.Document = `{"policy_id":"managed","version":5,"collection":{"behaviors":["process.exec"]},"detection":{"rulesets":[{"ref":"ruleset:cep-endpoint"}]},"telemetry":{"max_batch_items":1,"max_batch_bytes":65536,"flush_interval":"30s"},"response":{}}`
 
 	result := controller.ApplyPolicy(t.Context(), command)
 
 	if result.Status == "rejected" || result.Status == "pending" {
 		t.Fatalf("result=%+v", result)
 	}
-	if got := batcher.Stats().MaxBytes; got != 12345 {
-		t.Fatalf("batch max bytes=%d want 12345", got)
+	if got := batcher.Stats().MaxBytes; got != 65536 {
+		t.Fatalf("batch max bytes=%d want 65536", got)
 	}
 }
 

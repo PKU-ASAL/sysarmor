@@ -41,6 +41,7 @@ local:
     retry_max: 30s
     request_timeout: 10s
     max_inflight: 1
+    queue_capacity_batches: 128
     wire_compression: none
 telemetry:
   max_batch_items: 256
@@ -58,7 +59,7 @@ content:
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Local.StatePath != "/var/lib/sysarmor/agent" || cfg.Local.Storage.SegmentSize != 64<<20 || cfg.Local.Export.MaxInflight != 1 {
+	if cfg.Local.StatePath != "/var/lib/sysarmor/agent" || cfg.Local.Storage.SegmentSize != 64<<20 || cfg.Local.Export.MaxInflight != 1 || cfg.Local.Export.QueueCapacityBatches != 128 {
 		t.Fatalf("local config=%+v", cfg.Local)
 	}
 	if cfg.Telemetry.MaxBatchItems != 256 || cfg.Telemetry.MaxBatchBytes != 256<<10 || cfg.Policy.Path == "" {

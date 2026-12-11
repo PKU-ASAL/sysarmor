@@ -106,7 +106,11 @@ func (sender batchTransmitter) Send(ctx context.Context, batch *dataplanev1.Data
 	} else {
 		ack, err = sender.appender.SendBatch(batch)
 	}
-	return sendResult(ack), err
+	result := sendResult(ack)
+	if ack == nil && err != nil {
+		result.Message = err.Error()
+	}
+	return result, err
 }
 
 func sendResult(ack *dataplanev1.DataAck) domaintelemetry.SendResult {

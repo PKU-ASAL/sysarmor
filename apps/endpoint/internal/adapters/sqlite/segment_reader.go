@@ -18,6 +18,7 @@ type ReadOptions struct {
 	Limit           int
 	FromSequence    uint64
 	EnrollmentEpoch string
+	AfterPosition   *Position
 }
 type StoredBatch struct {
 	Position Position
@@ -47,7 +48,7 @@ func (s *Store) ReadBatches(_ context.Context, opts ReadOptions) ([]StoredBatch,
 		if strings.HasSuffix(path, ".open") {
 			mode = tailIgnore
 		}
-		batches, err := readSegment(path, mode)
+		batches, err := readSegmentAfter(path, mode, opts.AfterPosition)
 		if err != nil {
 			return nil, err
 		}
@@ -151,11 +152,15 @@ func openRecoveredWriter(path string, batches []StoredBatch) (*segmentWriter, er
 }
 
 func readSegment(path string, mode tailMode) ([]StoredBatch, error) {
+	return readSegmentAfter(path, mode, nil)
+}
+
+func readSegmentAfter(path string, mode tailMode, after *Position) ([]StoredBatch, error) {
 	flag := os.O_RDONLY
 	if mode == tailTruncate {
 		flag = os.O_RDWR
 	}
-	file, err := os.OpenFile(path, flag, 0)
+	file, err := openSegmentReadFile(path, flag, mode)
 	if err != nil {
 		return nil, err
 	}
@@ -168,12 +173,46 @@ func readSegment(path string, mode tailMode) ([]StoredBatch, error) {
 	if err != nil {
 		return nil, err
 	}
-	return readRecords(file, segmentID, mode)
+	if after == nil || segmentID > after.SegmentID {
+		return readRecords(file, segmentID, mode)
+	}
+	if segmentID < after.SegmentID {
+		return nil, nil
+	}
+	if after.RecordOffset < int64(segmentHeaderSize) {
+		return nil, fmt.Errorf("invalid telemetry checkpoint offset %d", after.RecordOffset)
+	}
+	lengthRaw := make([]byte, 4)
+	if _, err := file.ReadAt(lengthRaw, after.RecordOffset); err != nil {
+		return nil, fmt.Errorf("read telemetry checkpoint record: %w", err)
+	}
+	length := int(binary.BigEndian.Uint32(lengthRaw))
+	if length < recordFixedSize || length > maxBatchBytes {
+		return nil, fmt.Errorf("invalid telemetry checkpoint record length %d", length)
+	}
+	record := append(lengthRaw, make([]byte, length)...)
+	if _, err := file.ReadAt(record[4:], after.RecordOffset+4); err != nil {
+		return nil, fmt.Errorf("read telemetry checkpoint batch: %w", err)
+	}
+	batch, _, err := decodeRecord(record)
+	if err != nil {
+		return nil, fmt.Errorf("decode telemetry checkpoint batch: %w", err)
+	}
+	if after.BatchID != "" && batch.GetHeader().GetBatchId() != after.BatchID {
+		return nil, fmt.Errorf("telemetry checkpoint batch mismatch: got %q, want %q", batch.GetHeader().GetBatchId(), after.BatchID)
+	}
+	return readRecordsFrom(file, segmentID, mode, after.RecordOffset+int64(len(record)))
 }
 
 func readRecords(file *os.File, segmentID uint64, mode tailMode) ([]StoredBatch, error) {
+	return readRecordsFrom(file, segmentID, mode, int64(segmentHeaderSize))
+}
+
+func readRecordsFrom(file *os.File, segmentID uint64, mode tailMode, offset int64) ([]StoredBatch, error) {
+	if _, err := file.Seek(offset, io.SeekStart); err != nil {
+		return nil, err
+	}
 	var out []StoredBatch
-	offset := int64(segmentHeaderSize)
 	for {
 		lengthRaw := make([]byte, 4)
 		_, err := io.ReadFull(file, lengthRaw)
