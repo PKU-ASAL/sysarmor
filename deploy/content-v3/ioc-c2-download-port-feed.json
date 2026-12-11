@@ -1,0 +1,21 @@
+{
+  "api_version": "sysarmor.content/v1",
+  "kind": "iocpack",
+  "metadata": {
+    "id": "ioc:c2-download-port-feed",
+    "version": "2026.06.18.1"
+  },
+  "spec": {
+    "value_type": "port",
+    "values": [
+      "8080"
+    ]
+  },
+  "integrity": {
+    "digest_alg": "sha256",
+    "digest": "a33a0d20f820b7b50e4dc23360ca430658392fc4e75a72e1cf5d466720b818d8",
+    "signature_alg": "ed25519",
+    "key_id": "stair-integration",
+    "signature": "TrYjwuFwHpHJptz2Jduvn3vOXZmCkR1tZqThfkIAbDr3AAHffxwPAYYYM37kMJIwG5GD+qMxV+dBZ2pWJ/G9Dg=="
+  }
+}

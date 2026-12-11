@@ -60,7 +60,7 @@ func (normalizer *EventNormalizer) NormalizeDomain(raw *sensorv1.SensorEvent) do
 		ID: domainevent.EventID(identity.AgentID, sequence), Sequence: sequence,
 		AgentID: identity.AgentID, HostID: identity.HostID, TenantID: identity.TenantID,
 		MonoNS: raw.GetMonoNs(), OccurredAtNS: raw.GetMonoNs(), Behavior: domainevent.NormalizeBehavior(raw.GetBehavior()),
-		Subject: process, SubjectPresent: raw.GetProc() != nil, Object: eventObject(raw), ParentStableID: parentID, LineageID: lineageID, IdentityStatus: identityStatus,
+		Subject: process, SubjectPresent: raw.GetProc() != nil, Object: eventObject(raw), ParentStableID: parentID, ParentBinary: parentBinary(raw), LineageID: lineageID, IdentityStatus: identityStatus,
 		RawRef: raw.GetRawRef(), Scope: normalizer.scope, ContainerID: raw.GetContainerId(), Cgroup: raw.GetProc().GetCgroup(),
 		Labels: cloneLabels(normalizer.labels),
 	}
@@ -78,6 +78,14 @@ func (normalizer *EventNormalizer) process(raw *sensorv1.SensorEvent, hostID str
 		HostID: hostID, ParentSensorExecID: value.GetSensorParentExecId(), OccurredAtNS: raw.GetMonoNs(), Process: process,
 	})
 	return resolved.Process, resolved.ParentStableID, resolved.Process.LineageID, string(resolved.IdentityStatus)
+}
+
+func parentBinary(raw *sensorv1.SensorEvent) string {
+	parent := raw.GetObservedParent()
+	if parent == nil || parent.GetBinary() == "" {
+		return ""
+	}
+	return cleanBinary(parent.GetBinary())
 }
 
 func eventObject(raw *sensorv1.SensorEvent) domainevent.Object {

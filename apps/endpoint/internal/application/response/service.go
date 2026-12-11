@@ -58,7 +58,10 @@ func (s *Service) Execute(ctx context.Context, command domainresponse.Command) d
 			Message: fmt.Sprintf("observe-only response accepted; would execute action=%s target=%s", command.Action, command.Target),
 		}
 	}
-	execution := ports.ResponseExecution{ID: command.ID, Action: command.Action, Target: command.Target, Reason: command.Reason}
+	execution := ports.ResponseExecution{
+		ID: command.ID, Action: command.Action, Target: command.Target, Reason: command.Reason,
+		Capability: command.Capability, Args: command.Args,
+	}
 	ack, err := s.executor.Enforce(ctx, execution)
 	if err != nil {
 		return unsupported(command.ID, identity, err.Error())

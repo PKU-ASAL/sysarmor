@@ -1,0 +1,26 @@
+{
+  "api_version": "sysarmor.content/v1",
+  "kind": "contextset",
+  "metadata": {
+    "id": "ctx:shell-binaries",
+    "version": "2026.07.26.1"
+  },
+  "spec": {
+    "value_type": "process_binary_name",
+    "values": [
+      "ash",
+      "bash",
+      "dash",
+      "ksh",
+      "sh",
+      "zsh"
+    ]
+  },
+  "integrity": {
+    "digest_alg": "sha256",
+    "digest": "7bcfbb2654d221c30918a5ce8730d4d23a3eb3198e0a0b35af8f864474d2b30e",
+    "signature_alg": "ed25519",
+    "key_id": "stair-integration",
+    "signature": "cNymLjj6aLbs1Ec/gFj3kXUNXtGsJ8UH3S57aWQuIoL+eiwD/+1PT+25H3DaKW4HrVXVDe4v32VWk0Y5EsWkCg=="
+  }
+}

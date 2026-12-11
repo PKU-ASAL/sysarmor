@@ -171,12 +171,26 @@ class DetectorInputs:
 
     @property
     def candidates(self) -> tuple[signal_pb2.Signal, ...]:
-        """Derived view: model candidates (MODEL + CANDIDATE)."""
+        """Derived view: terminal-seed candidates.
+
+        MODEL signals qualify at CANDIDATE stage; RULE signals qualify at
+        CANDIDATE or CONCLUSION stage (strong rule conclusions seed the same
+        nodlink graph campaigns).
+        """
         return tuple(
             signal
             for signal in self.signals
-            if signal.detector_kind == signal_pb2.DETECTOR_KIND_MODEL
-            and signal.stage == signal_pb2.SIGNAL_STAGE_CANDIDATE
+            if (
+                signal.detector_kind == signal_pb2.DETECTOR_KIND_MODEL
+                and signal.stage == signal_pb2.SIGNAL_STAGE_CANDIDATE
+            )
+            or (
+                signal.detector_kind == signal_pb2.DETECTOR_KIND_RULE
+                and signal.stage in (
+                    signal_pb2.SIGNAL_STAGE_CANDIDATE,
+                    signal_pb2.SIGNAL_STAGE_CONCLUSION,
+                )
+            )
         )
 
     @property

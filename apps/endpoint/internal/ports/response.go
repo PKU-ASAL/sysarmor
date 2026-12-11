@@ -2,6 +2,7 @@ package ports
 
 import (
 	"context"
+	"encoding/json"
 
 	domainresponse "github.com/sysarmor/sysarmor-next-project/apps/endpoint/internal/domain/response"
 )
@@ -12,10 +13,12 @@ type ResponseIdentity struct {
 }
 
 type ResponseExecution struct {
-	ID     string
-	Action string
-	Target string
-	Reason string
+	ID         string
+	Action     string
+	Target     string
+	Reason     string
+	Capability string
+	Args       json.RawMessage
 }
 
 type ResponseExecutionAck struct {

@@ -109,6 +109,7 @@ const (
 	fieldProcessUID         = detectioncompiler.FieldProcessUID
 	fieldProcessPID         = detectioncompiler.FieldProcessPID
 	fieldParentStableID     = detectioncompiler.FieldParentStableID
+	fieldParentBinaryName   = detectioncompiler.FieldParentBinaryName
 	fieldFilePath           = detectioncompiler.FieldFilePath
 	fieldSocketAddr         = detectioncompiler.FieldSocketAddr
 	fieldSocketPort         = detectioncompiler.FieldSocketPort
@@ -132,6 +133,7 @@ type eventView struct {
 	processUID         string
 	processPID         string
 	parentStableID     string
+	parentBinaryName   string
 	filePath           string
 	socketAddr         string
 	socketPort         string

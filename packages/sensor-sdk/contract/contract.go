@@ -2,6 +2,7 @@ package contract
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -183,6 +184,8 @@ type EnforcementCmd struct {
 	Target      string
 	ObserveOnly bool
 	Reason      string
+	Capability  string
+	Args        json.RawMessage
 }
 
 type EnforcementAck struct {

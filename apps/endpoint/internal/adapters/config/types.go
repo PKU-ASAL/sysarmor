@@ -15,6 +15,7 @@ type Config struct {
 	Content   ContentConfig
 	Learning  LearningConfig
 	Resource  ResourceConfig
+	Response  ResponseConfig
 }
 
 type AgentConfig struct {
@@ -76,3 +77,5 @@ type PolicyConfig struct{ Path string }
 type ContentConfig struct{ DefaultPath, Path, TrustKeys string }
 type LearningConfig struct{ ModelPath, TrustKeys string }
 type ResourceConfig struct{ MaxActiveCEPGroups, MaxEventRefsPerSignal int }
+
+type ResponseConfig struct{ ScriptDir, PythonBin string }

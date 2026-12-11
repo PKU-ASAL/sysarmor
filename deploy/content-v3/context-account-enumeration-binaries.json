@@ -1,0 +1,24 @@
+{
+  "api_version": "sysarmor.content/v1",
+  "kind": "contextset",
+  "metadata": {
+    "id": "ctx:account-enumeration-binaries",
+    "version": "2026.07.27.1"
+  },
+  "spec": {
+    "value_type": "process_binary_name",
+    "values": [
+      "cat",
+      "getent",
+      "pwck",
+      "vipw"
+    ]
+  },
+  "integrity": {
+    "digest_alg": "sha256",
+    "digest": "47a54ae305056ba7080dd244fa9a523af89db13713e56595fbfc8c95751fb2a3",
+    "signature_alg": "ed25519",
+    "key_id": "stair-integration",
+    "signature": "aL+tgBFpdT9dIEucZ+JJrc6gxYO6LeuQta2EX3531azDZgwMAdwqLiMrnGIro6XGCHgsKDzlawf77qtH3n9SDg=="
+  }
+}

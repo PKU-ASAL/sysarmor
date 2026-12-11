@@ -41,14 +41,21 @@ def _terminal_from_signal(signal):
         return None, "not_endpoint_signal"
     if not _is_model_candidate(signal):
         return None, "not_model_candidate"
-    model_identity = (
-        signal.model_ref,
-        signal.model_version,
-        signal.model_digest,
-        signal.feature_schema,
-    )
-    if not all(model_identity):
-        return None, "incomplete_model_identity"
+    if signal.detector_kind == signal_pb2.DETECTOR_KIND_MODEL:
+        model_identity = (
+            signal.model_ref,
+            signal.model_version,
+            signal.model_digest,
+            signal.feature_schema,
+        )
+        if not all(model_identity):
+            return None, "incomplete_model_identity"
+        digest = signal.model_digest
+    else:
+        # RULE signals carry no model identity; all rule terminals share one
+        # campaign digest so cross-rule terminals merge into a single attack
+        # chain instead of fragmenting per rule.
+        digest = RULE_TERMINAL_DIGEST
     if not signal.event_refs:
         return None, "missing_event_refs"
     subjects = [
@@ -62,15 +69,25 @@ def _terminal_from_signal(signal):
         return None, "invalid_process_subject"
     return Terminal(
         node_id, signal.id, float(signal.local_rarity),
-        tuple(signal.event_refs), signal.lineage_id, signal.model_digest,
+        tuple(signal.event_refs), signal.lineage_id, digest,
     ), ""
 
 
+# Shared campaign grouping digest for rule-signal terminals: campaigns merge
+# terminals with equal model_digest, so one shared value keeps the attack
+# chain whole across rules.
+RULE_TERMINAL_DIGEST = "rule-terminal-v1"
+
+
 def _is_model_candidate(signal):
-    return (
-        signal.detector_kind == signal_pb2.DETECTOR_KIND_MODEL
-        and signal.stage == signal_pb2.SIGNAL_STAGE_CANDIDATE
-    )
+    if signal.detector_kind == signal_pb2.DETECTOR_KIND_MODEL:
+        return signal.stage == signal_pb2.SIGNAL_STAGE_CANDIDATE
+    if signal.detector_kind == signal_pb2.DETECTOR_KIND_RULE:
+        return signal.stage in (
+            signal_pb2.SIGNAL_STAGE_CANDIDATE,
+            signal_pb2.SIGNAL_STAGE_CONCLUSION,
+        )
+    return False
 
 
 def _terminal_rank(terminal):

@@ -48,6 +48,11 @@ class RuleCorrelationDetector:
         matches = _cloud_matches(view, inputs.policy, inputs.graph)
         signals = tuple(match.signal for match in matches)
         findings = tuple(_finding(self.name, inputs.graph, match) for match in matches)
+        # Note: conclusion-stage rule signals are promoted to cloud_signals
+        # in analysis.py (_direct promotion), not here. An earlier
+        # pass-through block in this method never worked (NameError swallowed
+        # per-detector) and duplicated that promotion with broader semantics;
+        # it was removed instead of fixed.
         return DetectionResult(
             algorithm_name=self.name,
             algorithm_version=self.version,

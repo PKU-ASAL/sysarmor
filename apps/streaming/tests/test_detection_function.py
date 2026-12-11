@@ -574,7 +574,10 @@ class DetectionFunctionTest(unittest.TestCase):
         self.assertEqual(2, len(runtime.state.values))
         metrics = [json.loads(item[1]) for item in second if isinstance(item, tuple)]
         self.assertEqual("analysis", metrics[0]["metric_kind"])
-        self.assertEqual("rule-correlation-v1", metrics[0]["detectors"][0]["detector"])
+        self.assertIn(
+            "rule-correlation-v1",
+            {item["detector"] for item in metrics[0]["detectors"]},
+        )
         artifacts = [streaming_pb2.AnalysisArtifact.FromString(value) for value in second if not isinstance(value, tuple)]
         self.assertTrue(any(item.WhichOneof("payload") == "incident" for item in artifacts))
 

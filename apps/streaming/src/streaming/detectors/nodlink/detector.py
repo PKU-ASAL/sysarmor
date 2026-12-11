@@ -23,7 +23,7 @@ class NodlinkDetector:
     version = "1"
     required_inputs = (RequiredInput.SIGNAL, RequiredInput.PROVENANCE_EDGE)
     trigger_inputs = (RequiredInput.SIGNAL,)
-    signal_kinds = frozenset({signal_pb2.DETECTOR_KIND_MODEL})
+    signal_kinds = frozenset({signal_pb2.DETECTOR_KIND_MODEL, signal_pb2.DETECTOR_KIND_RULE})
     state_requirements = StateRequirements(keyed=True, version=2)
 
     def analyze(self, inputs: DetectorInputs) -> DetectionResult:

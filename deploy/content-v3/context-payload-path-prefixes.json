@@ -1,0 +1,25 @@
+{
+ "api_version": "sysarmor.content/v1",
+ "kind": "contextset",
+ "metadata": {
+  "id": "ctx:payload-path-prefixes",
+  "version": "2026.12.10.1"
+ },
+ "spec": {
+  "value_type": "path_prefix",
+  "values": [
+   "/dev/shm/",
+   "/tmp/",
+   "/var/tmp/",
+   "/var/lib/app/plugins",
+   "/var/www/public/"
+  ]
+ },
+ "integrity": {
+  "digest_alg": "sha256",
+  "digest": "5469ed49a7f933eab4532dbdb71133a76abe8050ad0d7a68d80bd107e36eba48",
+  "signature_alg": "ed25519",
+  "key_id": "stair-integration",
+  "signature": "vI+OfWMzjgPMb7mrByAufMNTUoi/vgnl/khARqfOYqfz/weRmnmhHpT+p1iCRSQTcc0AiVUhXzrC1BDVVM+WAw=="
+ }
+}
