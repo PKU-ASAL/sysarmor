@@ -67,9 +67,20 @@ type vaeDocument struct {
 	OutputBias      []float64 `json:"output_bias"`
 }
 
+type veloxDocument struct {
+	InputDimension  int       `json:"input_dimension"`
+	OutputDimension int       `json:"output_dimension"`
+	Weights         []float64 `json:"weights"`
+	Bias            []float64 `json:"bias"`
+}
+
 type stabilityDocument struct {
 	Default   float64                 `json:"default"`
 	Processes []weightedValueDocument `json:"processes"`
+}
+
+type noveltyDocument struct {
+	Scale float64 `json:"scale"`
 }
 
 type modelBundleDocument struct {
@@ -80,7 +91,10 @@ type modelBundleDocument struct {
 	PreprocessorVersion string            `json:"preprocessor_version"`
 	Embedding           embeddingDocument `json:"embedding"`
 	Rarity              rarityDocument    `json:"rarity"`
+	Novelty             noveltyDocument   `json:"novelty"`
 	VAE                 vaeDocument       `json:"vae"`
+	BehaviorVocab       []string          `json:"behavior_vocab"`
+	Velox               veloxDocument     `json:"classifier"`
 	Stability           stabilityDocument `json:"stability"`
 	Threshold           float64           `json:"threshold"`
 	PayloadDigest       string            `json:"payload_digest"`
@@ -266,6 +280,7 @@ func (document modelBundleDocument) bundle() domainmodel.Bundle {
 			DefaultFile: float32(document.Rarity.DefaultFile), DefaultNetwork: float32(document.Rarity.DefaultNetwork),
 			Files: weightedValues(document.Rarity.Files), Networks: weightedValues(document.Rarity.Networks),
 		},
+		Novelty: domainmodel.Novelty{Scale: float32(document.Novelty.Scale)},
 		VAE: domainmodel.VAE{
 			InputDimension: document.VAE.InputDimension, HiddenDimension: document.VAE.HiddenDimension, LatentDimension: document.VAE.LatentDimension,
 			EncoderWeights: floats32(document.VAE.EncoderWeights), EncoderBias: floats32(document.VAE.EncoderBias),
@@ -273,6 +288,11 @@ func (document modelBundleDocument) bundle() domainmodel.Bundle {
 			LogVarWeights: floats32(document.VAE.LogVarWeights), LogVarBias: floats32(document.VAE.LogVarBias),
 			DecoderWeights: floats32(document.VAE.DecoderWeights), DecoderBias: floats32(document.VAE.DecoderBias),
 			OutputWeights: floats32(document.VAE.OutputWeights), OutputBias: floats32(document.VAE.OutputBias),
+		},
+		BehaviorVocab: append([]string(nil), document.BehaviorVocab...),
+		Velox: domainmodel.Velox{
+			InputDimension: document.Velox.InputDimension, OutputDimension: document.Velox.OutputDimension,
+			Weights: floats32(document.Velox.Weights), Bias: floats32(document.Velox.Bias),
 		},
 		Stability: domainmodel.Stability{Default: float32(document.Stability.Default), Processes: weightedValues(document.Stability.Processes)},
 		Threshold: float32(document.Threshold),
@@ -369,10 +389,31 @@ func digestMaterial(document modelBundleDocument, includeModelDigest bool) []byt
 	}
 	material = appendEmbedding(material, document.Embedding)
 	material = appendRarity(material, document.Rarity)
-	material = appendVAE(material, document.VAE)
+	material = appendFloat32(material, float32(document.Novelty.Scale))
+	if document.FeatureSchema == "FeatureSchemaV4" {
+		material = appendBehaviorVocab(material, document.BehaviorVocab)
+		material = appendClassifier(material, document.Velox)
+	} else {
+		material = appendVAE(material, document.VAE)
+	}
 	material = appendFloat32(material, float32(document.Stability.Default))
 	material = appendWeightedValues(material, document.Stability.Processes)
 	return appendFloat32(material, float32(document.Threshold))
+}
+
+func appendBehaviorVocab(target []byte, vocab []string) []byte {
+	target = appendUint32(target, uint32(len(vocab)))
+	for _, name := range vocab {
+		target = appendLengthPrefixed(target, name)
+	}
+	return target
+}
+
+func appendClassifier(target []byte, value veloxDocument) []byte {
+	target = appendUint32(target, uint32(value.InputDimension))
+	target = appendUint32(target, uint32(value.OutputDimension))
+	target = appendFloat32Slice(target, value.Weights)
+	return appendFloat32Slice(target, value.Bias)
 }
 
 func appendEmbedding(target []byte, value embeddingDocument) []byte {

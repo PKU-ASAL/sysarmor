@@ -14,9 +14,31 @@
 
 ## 前置条件
 
-- Linux；安装 Agent 还要求 systemd 和 root 权限。
-- Go、Docker Compose、`make`、OpenSSL 和 `curl`。
-- 构建 release 或运行真实测试时，需要与主机架构匹配的 Tetragon 归档；可设置 `SYSARMOR_TETRAGON_ARCHIVE`，或将 `tetragon-v1.7.0-amd64.tar.gz` 放入仓库 `.cache/`。
+### 支持矩阵
+
+| 项目 | 要求 |
+|---|---|
+| 架构 | x86_64（amd64）。当前不支持 aarch64/arm64，因为 Tetragon sensor 只提供 amd64 bundle（`deployments/sensors/tetragon/bundle.env` 中 `TETRAGON_ARCH=amd64`），发行包也只构建 `linux-amd64` |
+| 操作系统 | Linux；standalone Agent 安装还要求 systemd 与 root 权限 |
+| 内核 | 支持 BTF（`/sys/kernel/btf/vmlinux`）与 eBPF（`/sys/fs/bpf`）；缺失时真实 sensor 采集不可用 |
+| Go | 1.26 或更高版本 |
+| 平台 | Docker、Docker Compose、`make`、OpenSSL、`curl` |
+| 流式分析 | Python 3.10–3.11、`uv` |
+
+### 平台机密变量
+
+`make deploy` 的 Compose 配置要求设置两个机密变量，缺失会直接报错。推荐在仓库根目录放置 `.env`（参考 `.env.example`），或通过环境变量注入：
+
+```bash
+export SYSARMOR_POSTGRES_PASSWORD=sysarmor     # 须与 Compose 中 Manager/Gateway DSN 硬编码密码一致
+export SYSARMOR_S3_SECRET_KEY=sysarmor-secret  # RustFS checkpoint 存储访问密钥，本地开发可用任意非空值
+```
+
+`SYSARMOR_*_PORT` 系列端口变量均有默认值，可在[配置参考](../reference/configuration.md#平台端口)覆盖。
+
+### Tetragon 归档
+
+构建 release 或运行真实测试时，需要与主机架构匹配的 Tetragon 归档；可设置 `SYSARMOR_TETRAGON_ARCHIVE`，或将 `tetragon-v1.7.0-amd64.tar.gz` 放入仓库 `.cache/`。本地无归档时，sensor 安装器会从 `deployments/sensors/tetragon/bundle.env` 中的固定地址下载并校验 SHA-256。
 
 真实测试环境使用独立的完整预检：
 

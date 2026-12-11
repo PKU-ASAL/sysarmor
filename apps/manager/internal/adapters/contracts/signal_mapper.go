@@ -79,7 +79,7 @@ func validateModelCandidate(value *signalv1.Signal) error {
 	if !hasCompleteModelProvenance(value) {
 		return fmt.Errorf("model detector provenance is required")
 	}
-	if !validModelDigest(value.GetModelDigest()) || value.GetFeatureSchema() != "FeatureSchemaV2" {
+	if !validModelDigest(value.GetModelDigest()) || value.GetFeatureSchema() != "FeatureSchemaV3" {
 		return fmt.Errorf("model detector provenance is invalid")
 	}
 	if value.GetWhere() != signalv1.SignalWhere_SIGNAL_WHERE_ENDPOINT || !validModelEventRefs(value.GetEventRefs()) {

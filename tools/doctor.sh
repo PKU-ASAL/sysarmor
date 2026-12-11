@@ -27,7 +27,7 @@ check_secrets() {
 check_services() {
   local running required
   running="$(docker compose -f "$COMPOSE_FILE" ps --services --filter status=running)"
-  for required in postgres kafka redis opensearch manager gateway worker manager-ui; do
+  for required in postgres kafka redis opensearch manager gateway flink-jobmanager flink-taskmanager manager-ui; do
     grep -qx "$required" <<<"$running" || fail "service $required is not running"
   done
   pass "platform services"

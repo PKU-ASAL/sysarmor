@@ -86,7 +86,7 @@ class BuiltinCatalogTest(unittest.TestCase):
         importlib.import_module("streaming.detectors")
         sdk = load_sdk()
         self.assertEqual(
-            {"rule-correlation-v1", "nodlink"}, set(sdk.DetectorRegistry.known())
+            {"rule-correlation-v1", "nodlink", "velox"}, set(sdk.DetectorRegistry.known())
         )
 
     def test_empty_names_build_every_registered_detector(self):

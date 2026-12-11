@@ -12,10 +12,12 @@ not additive-only -- it starts running on policies that never named it.
 from .nodlink.detector import NodlinkDetector
 from .registry import DetectorRegistry
 from .rule_correlation import RuleCorrelationDetector
+from .velox.detector import VeloxDetector
 
 BUILTIN_DETECTORS: dict[str, type] = {
     RuleCorrelationDetector.name: RuleCorrelationDetector,
     NodlinkDetector.name: NodlinkDetector,
+    VeloxDetector.name: VeloxDetector,
 }
 
 

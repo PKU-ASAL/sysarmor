@@ -14,6 +14,8 @@ from .contracts import (
 from .nodlink.detector import NodlinkDetector
 from .registry import DetectorRegistry
 from .rule_correlation import RuleCorrelationDetector
+from .velox.detector import VeloxDetector
+
 
 # Import side effect, kept deliberately: importing this package is what makes
 # the built-in Detectors available to the production default set. The Detection
@@ -32,5 +34,6 @@ __all__ = [
     "RequiredInput",
     "RuleCorrelationDetector",
     "NodlinkDetector",
+    "VeloxDetector",
     "StateRequirements",
 ]
