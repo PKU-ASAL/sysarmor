@@ -52,6 +52,7 @@ func (handler *Handler) resolve(writer http.ResponseWriter, request *http.Reques
 var telemetrySearchFields = []searchFieldResponse{
 	{Name: "@timestamp", Type: "date", Searchable: true, Aggregatable: true},
 	{Name: "agent.id", Type: "keyword", Searchable: true, Aggregatable: true},
+	{Name: "event.id", Type: "keyword", Searchable: true, Aggregatable: true},
 	{Name: "event.action", Type: "keyword", Searchable: true, Aggregatable: true},
 	{Name: "event.kind", Type: "keyword", Searchable: true, Aggregatable: true},
 	{Name: "event.severity", Type: "keyword", Searchable: true, Aggregatable: true},
@@ -286,13 +287,24 @@ func decodeRawDocument(raw json.RawMessage) (map[string]any, bool) {
 	return doc, true
 }
 
+// documentFieldValue 读取字段值；公开字段在投影文档中可能存放于根级同义字段。
+func documentFieldValue(doc map[string]any, field string) string {
+	value := strings.TrimSpace(documentString(doc, field))
+	if value != "" {
+		return value
+	}
+	switch field {
+	case "event.id":
+		return strings.TrimSpace(documentString(doc, "id"))
+	case "agent.id":
+		return strings.TrimSpace(documentString(doc, "agent_id"))
+	}
+	return ""
+}
+
 func documentMatchesExact(doc map[string]any, exact map[string]string) bool {
 	for field, want := range exact {
-		got := documentString(doc, field)
-		if got == "" && field == "agent.id" {
-			got = documentString(doc, "agent_id")
-		}
-		if !strings.EqualFold(strings.TrimSpace(got), want) {
+		if !strings.EqualFold(documentFieldValue(doc, field), want) {
 			return false
 		}
 	}
@@ -345,8 +357,8 @@ func telemetryRowFromDocument(doc telemetryDocument) telemetrySearchRow {
 
 func telemetrySource(doc map[string]any) map[string]any {
 	source := map[string]any{}
-	for _, field := range []string{"event.kind", "host.name", "event.summary", "event.tactic", "event.severity"} {
-		if value := documentString(doc, field); value != "" {
+	for _, field := range []string{"event.id", "event.kind", "host.name", "event.summary", "event.tactic", "event.severity"} {
+		if value := documentFieldValue(doc, field); value != "" {
 			source[field] = value
 		}
 	}
