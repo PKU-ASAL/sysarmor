@@ -1,0 +1,37 @@
+name: Windows ETW Collector
+
+on:
+  pull_request:
+    paths:
+      - 'integrations/windows-etw-standalone/**'
+      - '.github/workflows/windows-etw.yml'
+  push:
+    branches:
+      - main
+      - dev
+    paths:
+      - 'integrations/windows-etw-standalone/**'
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: integrations/windows-etw-standalone
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Build release package
+        run: ./build.ps1
+      - name: Run packed export self-test
+        run: |
+          $executable = Join-Path (Resolve-Path 'artifacts/publish') 'sysarmor-windows-etw.exe'
+          ./test-packed-export.ps1 -Executable $executable
