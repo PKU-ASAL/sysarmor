@@ -22,8 +22,8 @@ run_bench() {
   ) | tee "$out"
 }
 
-run_bench detection ./apps/agent/internal/detection 'BenchmarkEngineProcess'
-run_bench matcher ./apps/agent/internal/detection/matcher .
+run_bench detection ./apps/endpoint/internal/detection 'BenchmarkEngineProcess'
+run_bench matcher ./apps/endpoint/internal/detection/matcher .
 
 cat > "$OUT_DIR/summary.txt" <<EOF
 run_id=$RUN_ID

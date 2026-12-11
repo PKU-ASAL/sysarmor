@@ -25,7 +25,7 @@ until curl -fsS "${base}/_cluster/health" >/dev/null 2>&1; do
 done
 
 curl -fsS -X PUT -H 'Content-Type: application/json' \
-  --data-binary "@${root}/deployments/opensearch/mappings/signals-v1.json" \
+  --data-binary "@${root}/deploy/config/opensearch/mappings/signals-v1.json" \
   "${base}/sysarmor-signals-v1" >/dev/null
 curl -fsS -X POST -H 'Content-Type: application/json' -d '{"actions":[
   {"add":{"index":"sysarmor-signals-v1","alias":"sysarmor-signals-read"}},
@@ -39,8 +39,8 @@ curl -fsS -X PUT -H 'Content-Type: application/json' \
   "${base}/sysarmor-signals-write/_doc/legacy-health?refresh=true" >/dev/null
 
 SYSARMOR_OPENSEARCH_URL="${base}" \
-SYSARMOR_OPENSEARCH_MAPPING_DIR="${root}/deployments/opensearch/mappings" \
-  bash "${root}/deployments/opensearch/init.sh"
+SYSARMOR_OPENSEARCH_MAPPING_DIR="${root}/deploy/config/opensearch/mappings" \
+  bash "${root}/deploy/config/opensearch/init.sh"
 
 aliases="$(curl -fsS "${base}/_alias/sysarmor-signals-read,sysarmor-signals-write")"
 [[ "${aliases}" == *'sysarmor-signals-v2'* ]]
@@ -63,8 +63,8 @@ if curl -fsS "${base}/sysarmor-signals-read/_doc/legacy-rule" | grep -q '"termin
 fi
 curl -fsS "${base}/sysarmor-signals-v1/_count" | grep -q '"count":2'
 SYSARMOR_OPENSEARCH_URL="${base}" \
-SYSARMOR_OPENSEARCH_MAPPING_DIR="${root}/deployments/opensearch/mappings" \
-  bash "${root}/deployments/opensearch/init.sh"
+SYSARMOR_OPENSEARCH_MAPPING_DIR="${root}/deploy/config/opensearch/mappings" \
+  bash "${root}/deploy/config/opensearch/init.sh"
 
 curl -fsS -X PUT -H 'Content-Type: application/json' \
   -d '{"id":"lifecycle-v1","tenant_id":"default","@timestamp":"2026-07-12T00:00:00Z"}' \
@@ -72,7 +72,7 @@ curl -fsS -X PUT -H 'Content-Type: application/json' \
 curl -fsS "${base}/sysarmor-events-read/_doc/lifecycle-v1" | grep -q 'lifecycle-v1'
 
 curl -fsS -X PUT -H 'Content-Type: application/json' \
-  --data-binary "@${root}/deployments/opensearch/mappings/events-v1.json" \
+  --data-binary "@${root}/deploy/config/opensearch/mappings/events-v1.json" \
   "${base}/sysarmor-events-v2" >/dev/null
 curl -fsS -X POST -H 'Content-Type: application/json' \
   -d '{"source":{"index":"sysarmor-events-v1"},"dest":{"index":"sysarmor-events-v2"}}' \

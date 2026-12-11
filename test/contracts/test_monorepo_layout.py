@@ -9,8 +9,8 @@ class MonorepoLayoutContractTest(unittest.TestCase):
 
     def test_executable_entrypoints_are_owned_by_apps(self):
         expected = (
-            "apps/agent/cmd/sysarmor-agent",
-            "apps/agent/cmd/sysarmor-content-sign",
+            "apps/endpoint/cmd/sysarmor-agent",
+            "apps/endpoint/cmd/sysarmor-content-sign",
             "apps/manager/cmd/sysarmor-manager",
             "apps/manager/cmd/sysarmor-gateway",
             "apps/cli/cmd/sysarmorctl",
@@ -60,19 +60,19 @@ class MonorepoLayoutContractTest(unittest.TestCase):
         for contract in contracts:
             consumers = set()
             import_path = f"packages/{contract}"
-            for product in ("agent", "manager"):
+            for product in ("endpoint", "manager"):
                 for source in (self.repo / "apps" / product).rglob("*.go"):
                     if import_path in source.read_text():
                         consumers.add(product)
             with self.subTest(contract=contract):
-                self.assertEqual({"agent", "manager"}, consumers)
+                self.assertEqual({"endpoint", "manager"}, consumers)
 
     def test_legacy_shared_capability_paths_are_absent(self):
         legacy = (
             "api/proto",
             "internal/contracts/schema",
             "internal/controlmodel",
-            "internal/agent/health",
+            "internal/endpoint/health",
             "internal/eventmodel",
             "internal/policy",
             "internal/response",
@@ -105,17 +105,17 @@ class MonorepoLayoutContractTest(unittest.TestCase):
 
     def test_agent_implementation_is_owned_by_agent_app(self):
         expected = (
-            "apps/agent/internal/adapters/config",
-            "apps/agent/internal/domain/content",
-            "apps/agent/internal/bootstrap/runtime",
-            "apps/agent/internal/domain/detection/runtime",
-            "apps/agent/internal/domain/event",
-            "apps/agent/internal/domain/policy",
-            "apps/agent/internal/adapters/policy",
-            "apps/agent/internal/adapters/sensor/tetragon",
-            "apps/agent/internal/adapters/sqlite",
-            "apps/agent/internal/adapters/sensor/fake",
-            "apps/agent/internal/adapters/sensor/runtime",
+            "apps/endpoint/internal/adapters/config",
+            "apps/endpoint/internal/domain/content",
+            "apps/endpoint/internal/bootstrap/runtime",
+            "apps/endpoint/internal/domain/detection/runtime",
+            "apps/endpoint/internal/domain/event",
+            "apps/endpoint/internal/domain/policy",
+            "apps/endpoint/internal/adapters/policy",
+            "apps/endpoint/internal/adapters/sensor/tetragon",
+            "apps/endpoint/internal/adapters/sqlite",
+            "apps/endpoint/internal/adapters/sensor/fake",
+            "apps/endpoint/internal/adapters/sensor/runtime",
         )
 
         for path in expected:
@@ -123,7 +123,7 @@ class MonorepoLayoutContractTest(unittest.TestCase):
                 self.assertTrue((self.repo / path).is_dir(), f"missing {path}")
 
     def test_agent_data_pipeline_layout(self):
-        root = self.repo / "apps/agent/internal"
+        root = self.repo / "apps/endpoint/internal"
         expected = (
             "domain/event",
             "domain/detection/compiler",
@@ -157,7 +157,7 @@ class MonorepoLayoutContractTest(unittest.TestCase):
                 self.assertFalse((self.repo / path).exists(), f"legacy path remains: {path}")
 
     def test_agent_does_not_import_manager_implementation(self):
-        agent = self.repo / "apps/agent"
+        agent = self.repo / "apps/endpoint"
         violations = []
         for source in agent.rglob("*.go"):
             if "github.com/sysarmor/sysarmor-next-project/apps/manager/" in source.read_text():
@@ -168,7 +168,7 @@ class MonorepoLayoutContractTest(unittest.TestCase):
         manager = self.repo / "apps/manager"
         violations = []
         for source in manager.rglob("*.go"):
-            if "github.com/sysarmor/sysarmor-next-project/apps/agent/" in source.read_text():
+            if "github.com/sysarmor/sysarmor-next-project/apps/endpoint/" in source.read_text():
                 violations.append(str(source.relative_to(self.repo)))
         self.assertEqual([], violations, f"manager imports agent implementation: {violations}")
 
@@ -193,7 +193,7 @@ class MonorepoLayoutContractTest(unittest.TestCase):
                 self.assertFalse((self.repo / path).exists(), f"store facade remains: {path}")
 
     def test_tetragon_backend_responsibility_files(self):
-        root = self.repo / "apps/agent/internal/adapters/sensor/tetragon"
+        root = self.repo / "apps/endpoint/internal/adapters/sensor/tetragon"
         expected = (
             "capability.go",
             "tracing_policy.go",
@@ -205,7 +205,7 @@ class MonorepoLayoutContractTest(unittest.TestCase):
                 self.assertTrue((root / name).is_file(), f"missing tetragon/{name}")
 
     def test_tetragon_adapter_files_are_bounded(self):
-        root = self.repo / "apps/agent/internal/adapters/sensor/tetragon"
+        root = self.repo / "apps/endpoint/internal/adapters/sensor/tetragon"
         oversized = [
             str(path.relative_to(self.repo))
             for path in root.glob("*.go")
@@ -229,18 +229,18 @@ class MonorepoLayoutContractTest(unittest.TestCase):
                 self.assertTrue((root / name).is_file(), f"missing sysarmorctl/{name}")
 
     def test_agent_control_contract_files(self):
-        root = self.repo / "apps/agent/internal/application/control"
+        root = self.repo / "apps/endpoint/internal/application/control"
         expected = ("types.go", "policy.go", "content.go")
         for name in expected:
             with self.subTest(name=name):
                 self.assertTrue((root / name).is_file(), f"missing control/{name}")
 
     def test_agent_local_api_adapter_directory(self):
-        root = self.repo / "apps/agent/internal"
+        root = self.repo / "apps/endpoint/internal"
         self.assertTrue((root / "adapters/inbound/unix").is_dir(), "missing agent Unix inbound adapter")
 
     def test_agent_local_api_uses_narrow_read_services(self):
-        localapi = self.repo / "apps/agent/internal/adapters/inbound/unix"
+        localapi = self.repo / "apps/endpoint/internal/adapters/inbound/unix"
         sources = "\n".join(path.read_text() for path in localapi.glob("*.go"))
         for declaration in ("type StatusService interface", "type TelemetryReader interface"):
             with self.subTest(declaration=declaration):
@@ -251,18 +251,18 @@ class MonorepoLayoutContractTest(unittest.TestCase):
         self.assertNotIn("Legacy", sources)
 
     def test_agent_remote_api_adapter_directory(self):
-        root = self.repo / "apps/agent/internal"
+        root = self.repo / "apps/endpoint/internal"
         self.assertTrue((root / "adapters/inbound/grpc").is_dir(), "missing agent gRPC inbound adapter")
 
     def test_agent_control_dependency_direction(self):
-        root = self.repo / "apps/agent/internal"
+        root = self.repo / "apps/endpoint/internal"
         for source in (root / "application/control").rglob("*.go"):
             text = source.read_text()
             self.assertNotIn("internal/adapters/", text, f"{source} imports adapter")
             self.assertNotIn("packages/", text, f"{source} imports shared boundary model")
 
     def test_response_use_case_is_layered(self):
-        root = self.repo / "apps/agent/internal"
+        root = self.repo / "apps/endpoint/internal"
         response = (root / "application/response/service.go").read_text()
         self.assertIn("func NewService", response)
         self.assertTrue((root / "domain/response/model.go").is_file())
@@ -272,14 +272,14 @@ class MonorepoLayoutContractTest(unittest.TestCase):
         self.assertFalse((root / "daemon/response_controller.go").exists())
 
     def test_content_use_case_is_owned_by_control(self):
-        root = self.repo / "apps/agent/internal"
+        root = self.repo / "apps/endpoint/internal"
         content = (root / "application/control/content.go").read_text()
         self.assertIn("func NewContentController", content)
         self.assertFalse((root / "daemon/content_controller.go").exists())
         self.assertFalse((root / "daemon/content_controller_runtime.go").exists())
 
     def test_enrollment_use_case_is_layered(self):
-        root = self.repo / "apps/agent/internal"
+        root = self.repo / "apps/endpoint/internal"
 
         service = (root / "application/enrollment/service.go").read_text()
         self.assertIn("func NewService", service)
@@ -290,20 +290,20 @@ class MonorepoLayoutContractTest(unittest.TestCase):
         self.assertFalse((root / "daemon/enrollment_coordinator.go").exists())
 
     def test_endpoint_policy_use_case_is_owned_by_control(self):
-        root = self.repo / "apps/agent/internal"
+        root = self.repo / "apps/endpoint/internal"
         endpoint = (root / "application/control/endpoint_policy.go").read_text()
         self.assertIn("func NewEndpointPolicyController", endpoint)
         self.assertFalse((root / "daemon/endpoint_policy_control.go").exists())
 
     def test_policy_orchestration_is_owned_by_control(self):
-        root = self.repo / "apps/agent/internal"
+        root = self.repo / "apps/endpoint/internal"
         controller = (root / "application/control/policy_controller.go").read_text()
         self.assertIn("func NewApplicationPolicyController", controller)
         self.assertFalse((root / "daemon/policy_controller.go").exists())
         self.assertFalse((root / "daemon/policy_controller_runtime.go").exists())
 
     def test_agent_runtime_does_not_own_local_api_watch_streams(self):
-        runtime = self.repo / "apps/agent/internal/bootstrap/runtime"
+        runtime = self.repo / "apps/endpoint/internal/bootstrap/runtime"
         violations = []
         for source in runtime.glob("*.go"):
             if "AgentControlPlaneService_Watch" in source.read_text():
@@ -311,15 +311,15 @@ class MonorepoLayoutContractTest(unittest.TestCase):
         self.assertEqual([], violations, f"runtime owns local API watch streams: {violations}")
 
     def test_agent_local_control_file_is_bounded(self):
-        path = self.repo / "apps/agent/internal/bootstrap/runtime/local_control.go"
+        path = self.repo / "apps/endpoint/internal/bootstrap/runtime/local_control.go"
         self.assertLessEqual(len(path.read_text().splitlines()), 500)
 
     def test_agent_runtime_composition_root_is_bounded(self):
-        path = self.repo / "apps/agent/internal/bootstrap/runtime/runtime.go"
+        path = self.repo / "apps/endpoint/internal/bootstrap/runtime/runtime.go"
         self.assertLessEqual(len(path.read_text().splitlines()), 500)
 
     def test_agent_runtime_tests_are_grouped_by_behavior(self):
-        root = self.repo / "apps/agent/internal/bootstrap/runtime"
+        root = self.repo / "apps/endpoint/internal/bootstrap/runtime"
         expected = (
             "runtime_detection_test.go",
             "runtime_identity_test.go",
@@ -334,7 +334,7 @@ class MonorepoLayoutContractTest(unittest.TestCase):
                 self.assertTrue((root / name).is_file(), f"missing runtime/{name}")
 
     def test_agent_local_control_tests_are_grouped_by_behavior(self):
-        root = self.repo / "apps/agent/internal/bootstrap/runtime"
+        root = self.repo / "apps/endpoint/internal/bootstrap/runtime"
         expected = (
             "local_control_status_test.go",
             "local_control_policy_test.go",
@@ -367,7 +367,7 @@ class MonorepoLayoutContractTest(unittest.TestCase):
         manager = self.repo / "apps/manager"
         violations = []
         for source in manager.rglob("*.go"):
-            if "github.com/sysarmor/sysarmor-next-project/apps/agent/internal/" in source.read_text():
+            if "github.com/sysarmor/sysarmor-next-project/apps/endpoint/internal/" in source.read_text():
                 violations.append(str(source.relative_to(self.repo)))
         self.assertEqual([], violations, f"manager imports agent implementation: {violations}")
 

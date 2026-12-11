@@ -61,7 +61,15 @@ type learningModelWire struct {
 }
 
 type collectionWire struct {
-	Behaviors []json.RawMessage `json:"behaviors"`
+	Behaviors      []json.RawMessage `json:"behaviors"`
+	BinaryPrefixes []string          `json:"binary_prefixes,omitempty"`
+	FilePrefixes   []string          `json:"file_prefixes,omitempty"`
+	SocketFamilies []string          `json:"socket_families,omitempty"`
+	SocketAddrs    []string          `json:"socket_addrs,omitempty"`
+	SocketPorts    []string          `json:"socket_ports,omitempty"`
+	ScopeType      string            `json:"scope_type,omitempty"`
+	ScopeSelector  string            `json:"scope_selector,omitempty"`
+	ObserveOnly    bool              `json:"observe_only,omitempty"`
 }
 
 type responseCapabilitiesWire struct {

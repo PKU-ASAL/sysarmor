@@ -132,6 +132,15 @@ make test-functional DOMAIN=topology
 make test-functional DOMAIN=all
 ```
 
+本地 Platform API 脚本启动真实 Manager/Gateway，需要显式提供测试依赖地址：
+`SYSARMOR_POSTGRES_DSN`、`SYSARMOR_KAFKA_BROKERS` 和 `SYSARMOR_OPENSEARCH_URL`。
+Kafka 的 advertised listener 必须能从测试宿主机访问；只映射端口而仍广播容器内主机名不足以支持本地测试。
+请使用独立测试数据库，避免测试策略和响应记录写入业务数据库。入口缺少配置时立即失败。
+
+VM topology 使用 `test/.results/pki/vm-topology/compose.env` 保存独立随机测试凭据，权限为 `0600`。
+构建镜像及 VM 内 Compose 均显式读取该配置；上传时不会复制开发机的 `deploy/.env` 和 PKI runtime。
+已有测试配置会复用，避免重启后数据库密码与卷内密码不一致。
+
 `functional-endpoint-local`、`functional-endpoint-container` 和 `functional-platform-full`
 是开发测试实现使用的内部目标，不作为稳定公共入口。
 
@@ -453,3 +462,24 @@ make -C test recorder-report RUN_ID=my-run
 
 诊断结束后执行 `make -C test down-all`。若结果无效，应保留 manifest、原始输出和错误
 日志，不得只保留一份看似正常的 summary。
+
+## 选择性 Event 留存验收
+
+`make test-detection` 的默认 full 评估使用本地 recorder 验证采集事实、Manager Signal 验证云端发现；另输出 `manager.evidence-coverage.json`，逐一确认 Conclusion 和已投影 Incident 子图引用的 Event 正文在 Manager 可查询。正常无结论场景允许云端 Event 为空。manager/full 评分不再用缺失 Event 的引用推断事实已命中。
+
+Finding 未收敛为 Incident、跨批次引用、重复引用、tenant/Agent 隔离由 streaming 回归测试覆盖。普通 Event 不得增加检测调用，批内重建次数必须保持既有约束。投影恢复需同时覆盖 bulk 逐项失败、超时、checkpoint 后未发送及写入后未 checkpoint 的重放场景；单纯 HTTP 200 不能算全部写入成功。
+
+真实 Flink checkpoint 恢复探针为 `test/suites/functional/platform/flink-projection-recovery.py`。在隔离的 `sysarmor-flink:1.20.2` 容器中，将仓库只读挂载为 `/work`、一个全新可写目录挂载为 `/validation`，设置 `PYTHONPATH=/work/apps/streaming/src`，以 Python 执行该脚本。它在完成 checkpoint 后注入“外部写入后、状态清理前”故障，要求重启后 100 个唯一文档全部确认，允许重复写入尝试。该探针验证真实 Flink 状态和 timer 恢复，外部写入使用文件记录；实际 OpenSearch 查询及完整 VM 拓扑仍需分别验证。
+
+## Endpoint policy application ACK
+
+Endpoint policy results report the sections the endpoint contract can apply. An
+absent `resource` section is not an unsupported operation and must not downgrade
+an otherwise applied policy to `degraded`. The focused regression check is:
+
+```bash
+./scripts/test-endpoint-policy-ack.sh
+```
+
+This unit test verifies result normalization only; it does not replace live
+Manager-to-Agent rollout and effective-policy checks.

@@ -21,8 +21,8 @@ class PerformancePlatformContractTest(unittest.TestCase):
     def test_fails_when_compose_status_cannot_be_collected(self):
         self.assertIn("platform.compose.ps.txt", self.script)
         self.assertIn("cd /opt/sysarmor/platform", self.script)
-        self.assertIn("deployments/compose.platform.yaml", self.script)
-        self.assertIn("deployments/compose.vm-topology.yaml", self.script)
+        self.assertIn("deploy/compose/platform.yaml", self.script)
+        self.assertIn("deploy/compose/vm-topology.yaml", self.script)
         self.assertNotIn("ps --format json", self.script)
         self.assertNotIn('platform.compose.ps.txt" || true', self.script)
 

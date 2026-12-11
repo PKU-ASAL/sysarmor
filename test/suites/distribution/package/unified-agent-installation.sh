@@ -2,9 +2,9 @@
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
-CORE="$REPO/deployments/agent/install-core.sh"
-RELEASE="$REPO/deployments/agent/install-release.sh"
-DEVELOPMENT="$REPO/deployments/agent/install-agent.sh"
+CORE="$REPO/release/endpoint/install-core.sh"
+RELEASE="$REPO/release/endpoint/install-release.sh"
+DEVELOPMENT="$REPO/release/endpoint/install-agent.sh"
 
 fail() {
   echo "[unified-agent-installation][ERROR] $*" >&2
@@ -23,14 +23,14 @@ echo "[unified-agent-installation] entry contract ok"
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
-mkdir -p "$WORK/deployments/agent/content" "$WORK/deployments/agent/systemd" "$WORK/deployments/sensors/tetragon" "$WORK/bin"
-cp "$DEVELOPMENT" "$WORK/deployments/agent/install-agent.sh"
-cp "$REPO/deployments/agent/content/"*.json "$WORK/deployments/agent/content/"
-cp "$REPO/deployments/sensors/tetragon/bundle.env" "$WORK/deployments/sensors/tetragon/bundle.env"
+mkdir -p "$WORK/release/endpoint/content" "$WORK/release/endpoint/systemd" "$WORK/release/sensors/tetragon" "$WORK/bin"
+cp "$DEVELOPMENT" "$WORK/release/endpoint/install-agent.sh"
+cp "$REPO/release/endpoint/content/"*.json "$WORK/release/endpoint/content/"
+cp "$REPO/release/sensors/tetragon/bundle.env" "$WORK/release/sensors/tetragon/bundle.env"
 for file in agent ctl service config policy; do
   : >"$WORK/$file"
 done
-cat >"$WORK/deployments/sensors/tetragon/install-bundle.sh" <<'EOF'
+cat >"$WORK/release/sensors/tetragon/install-bundle.sh" <<'EOF'
 #!/usr/bin/env bash
 exit 0
 EOF
@@ -46,7 +46,7 @@ while [[ $# -gt 0 ]]; do
 done
 jq '.integrity={digest:"test-digest",signature:"test-signature"}' "$input" >"$output"
 EOF
-cat >"$WORK/deployments/agent/install-core.sh" <<'EOF'
+cat >"$WORK/release/endpoint/install-core.sh" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 jq -e '.entries | length > 0' "$SYSARMOR_INSTALL_CONTENT_SOURCE/content-manifest.json" >/dev/null
@@ -55,8 +55,8 @@ private_dir="$(dirname "$(dirname "$SYSARMOR_INSTALL_CONTENT_SOURCE")")"
 test -f "$private_dir/content-signing-key.pem"
 printf '%s\n' "$private_dir" >"$INSTALL_CAPTURE"
 EOF
-chmod +x "$WORK/deployments/agent/install-agent.sh" "$WORK/deployments/agent/install-core.sh" \
-  "$WORK/deployments/sensors/tetragon/install-bundle.sh" "$WORK/bin/content-sign"
+chmod +x "$WORK/release/endpoint/install-agent.sh" "$WORK/release/endpoint/install-core.sh" \
+  "$WORK/release/sensors/tetragon/install-bundle.sh" "$WORK/bin/content-sign"
 
 INSTALL_CAPTURE="$WORK/install-capture" \
 SYSARMOR_AGENT_BIN="$WORK/agent" \
@@ -65,7 +65,7 @@ SYSARMOR_CONTENT_SIGN_BIN="$WORK/bin/content-sign" \
 SYSARMOR_AGENT_SERVICE="$WORK/service" \
 SYSARMOR_AGENT_CONFIG="$WORK/config" \
 SYSARMOR_COLLECTION_POLICY="$WORK/policy" \
-  "$WORK/deployments/agent/install-agent.sh"
+  "$WORK/release/endpoint/install-agent.sh"
 private_dir="$(cat "$WORK/install-capture")"
 [[ ! -e "$private_dir" ]] || fail "development signing private directory was not removed"
 
@@ -79,7 +79,7 @@ done
 echo "[unified-agent-installation] benchmark content boundary ok"
 
 if jq -e '.detection.rule_overrides[]? | select(.rule_id == "credential_file_read" and .enabled == false)' \
-  "$REPO/deployments/agent/policy.json" >/dev/null; then
+  "$REPO/release/endpoint/policy.json" >/dev/null; then
   fail "default policy disables credential_file_read"
 fi
 if grep -Eq 'sudo sysarmorctl.*agent health' "$REPO/test/shared/recorder/recorder-vm.sh"; then

@@ -19,7 +19,7 @@ SCENARIOS="${SCENARIOS-apt-fileless-c2 apt-staged-drop benign-ci-noise}"
 MATCHER_VARIANTS="${MATCHER_VARIANTS:-}"
 MATRIX_MODE="${MATRIX_MODE:-cross}"
 STOP_ON_ERROR="${STOP_ON_ERROR:-0}"
-EVALUATION_SCOPE="${EVALUATION_SCOPE:-manager}"
+EVALUATION_SCOPE="${EVALUATION_SCOPE:-full}"
 AGENT_MODE="managed"
 failed_cases=0
 
@@ -84,6 +84,31 @@ manager_label_args() {
   fi
 }
 
+capture_manager_evidence() {
+  local manager_jwt="$1" policy_out="$2" labels="$3" truth_labels="$4"
+  local deadline=$((SECONDS + 120)) evidence_ready=0 resource
+  while (( SECONDS < deadline )); do
+    for resource in signals incidents; do
+      wait_manager_resource "$manager_jwt" "$ENVDIR" "$resource" "$labels" \
+        "$policy_out/manager.$resource.json" 0 10 || return 1
+      json_to_ndjson "$policy_out/manager.$resource.json" "$policy_out/manager.$resource.ndjson"
+    done
+    wait_manager_resource "$manager_jwt" "$ENVDIR" events "$labels" \
+      "$policy_out/manager.events.json" 0 10 || return 1
+    json_to_ndjson "$policy_out/manager.events.json" "$policy_out/manager.events.ndjson"
+    if python3 "$ROOT/shared/reports/evidence_coverage.py" "$policy_out" --labels "$truth_labels" \
+      > "$policy_out/manager.evidence-coverage.json"; then
+      evidence_ready=1
+      break
+    fi
+    sleep 1
+  done
+  if [[ "$evidence_ready" != 1 ]]; then
+    echo "[detection-topology][ERROR] referenced Event bodies are missing: $policy_out/manager.evidence-coverage.json" >&2
+    return 1
+  fi
+}
+
 capture_manager_case() {
   local bench_run_id="$1"
   local workload="$2"
@@ -100,15 +125,19 @@ capture_manager_case() {
     local labels
     labels="$(manager_label_args "$policy" "$workload" "$scenario" "$bench_run_id")"
     echo "[detection-topology] capturing manager telemetry policy=$policy workload=${workload:-none} scenario=${scenario:-none}"
-    wait_manager_resource "$manager_jwt" "$ENVDIR" events "$labels" \
-      "$policy_out/manager.events.json" 1 120 || return 1
     wait_manager_resource "$manager_jwt" "$ENVDIR" signals "$labels" \
       "$policy_out/manager.signals.json" "$signal_required" 120 || return 1
     wait_manager_resource "$manager_jwt" "$ENVDIR" incidents "$labels" \
       "$policy_out/manager.incidents.json" 0 10 || return 1
-    json_to_ndjson "$policy_out/manager.events.json" "$policy_out/manager.events.ndjson"
     json_to_ndjson "$policy_out/manager.signals.json" "$policy_out/manager.signals.ndjson"
     json_to_ndjson "$policy_out/manager.incidents.json" "$policy_out/manager.incidents.ndjson"
+    local truth_labels
+    if [[ -n "$scenario" ]]; then
+      truth_labels="$ROOT/data/scenarios/vm/$scenario/labels.yaml"
+    else
+      truth_labels="$ROOT/data/workloads/vm/$workload/labels.yaml"
+    fi
+    capture_manager_evidence "$manager_jwt" "$policy_out" "$labels" "$truth_labels" || return 1
   done
 }
 

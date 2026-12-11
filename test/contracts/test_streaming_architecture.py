@@ -47,7 +47,7 @@ class StreamingArchitectureContractTest(unittest.TestCase):
         self.assertTrue((STREAMING / "src/streaming/entrypoints.py").is_file())
 
     def test_streaming_deployment_has_flink_managers_and_checkpoint_store(self):
-        compose = (REPO / "deployments/compose.platform.yaml").read_text()
+        compose = (REPO / "deploy/compose/platform.yaml").read_text()
         self.assertIn("flink-jobmanager:", compose)
         self.assertIn("flink-taskmanager:", compose)
         self.assertIn("rustfs:", compose)
@@ -61,8 +61,8 @@ class StreamingArchitectureContractTest(unittest.TestCase):
         self.assertIn("taskmanager.numberOfTaskSlots: 3", compose)
 
     def test_kafka_topics_are_explicit_versioned_contracts(self):
-        compose = (REPO / "deployments/compose.platform.yaml").read_text()
-        manifest = (REPO / "deployments/kafka/topics.tsv").read_text()
+        compose = (REPO / "deploy/compose/platform.yaml").read_text()
+        manifest = (REPO / "deploy/config/kafka/topics.tsv").read_text()
         required = (
             "sysarmor.control.policy.endpoint.published.v1",
             "sysarmor.data.telemetry.endpoint.batch.ingress.v1",
@@ -82,7 +82,7 @@ class StreamingArchitectureContractTest(unittest.TestCase):
             self.assertIn(topic, manifest)
 
     def test_vm_topology_uses_prebuilt_streaming_image(self):
-        platform = (REPO / "deployments/compose.platform.yaml").read_text()
+        platform = (REPO / "deploy/compose/platform.yaml").read_text()
         harness = (REPO / "test/shared/harness/start-vm.sh").read_text()
 
         self.assertGreaterEqual(platform.count("image: sysarmor-flink:1.20.2"), 5)
@@ -101,25 +101,25 @@ class StreamingArchitectureContractTest(unittest.TestCase):
         ):
             self.assertIn(f"image: {image}", platform)
             self.assertIn(image, harness)
-        self.assertEqual(platform.count("- ../apps/streaming/src:/opt/sysarmor/streaming/src:ro"), 1)
-        topology = (REPO / "deployments/compose.vm-topology.yaml").read_text()
-        self.assertIn("- ../apps/streaming/src:/opt/sysarmor/streaming/src:ro", topology)
-        dockerfile = (REPO / "deployments/streaming/Dockerfile").read_text()
+        self.assertEqual(platform.count("- ../../apps/streaming/src:/opt/sysarmor/streaming/src:ro"), 1)
+        topology = (REPO / "deploy/compose/vm-topology.yaml").read_text()
+        self.assertIn("- ../../apps/streaming/src:/opt/sysarmor/streaming/src:ro", topology)
+        dockerfile = (REPO / "deploy/images/streaming/Dockerfile").read_text()
         self.assertIn("ln -s /usr/bin/python3 /usr/local/bin/python", dockerfile)
         self.assertIn("flink-s3-fs-presto-1.20.2.jar", dockerfile)
         self.assertNotIn("flink-s3-fs-hadoop", dockerfile)
         kafka_runtime = (STREAMING / "src/streaming/runtime/kafka.py").read_text()
-        self.assertIn("FileSystemCheckpointStorage(config.checkpoint_uri)", kafka_runtime)
+        self.assertIn("FileSystemCheckpointStorage(config.checkpoint_uri_for_job)", kafka_runtime)
         self.assertIn("io.sysarmor.streaming.ByteArraySchema", kafka_runtime)
         self.assertIn('f"kafka-{topic}"', kafka_runtime)
-        schema = REPO / "deployments/streaming/java/io/sysarmor/streaming/ByteArraySchema.java"
+        schema = REPO / "deploy/images/streaming/java/io/sysarmor/streaming/ByteArraySchema.java"
         self.assertTrue(schema.is_file())
 
     def test_vm_harness_builds_project_images_without_registry_cache(self):
         harness = (REPO / "test/shared/harness/start-vm.sh").read_text()
         upstream = harness.split("required_images=(", 1)[1].split(")", 1)[0]
         project_images = harness.split("required_images+=(", 1)[1].split(")", 1)[0]
-        opensearch = (REPO / "deployments/infra/opensearch/Dockerfile").read_text()
+        opensearch = (REPO / "deploy/images/opensearch/Dockerfile").read_text()
 
         self.assertNotIn("sysarmor-", upstream)
         self.assertIn("opensearchproject/opensearch:2.14.0", upstream)
@@ -141,7 +141,10 @@ class StreamingArchitectureContractTest(unittest.TestCase):
         publisher = (REPO / "apps/manager/internal/adapters/outbound/kafka/policy_snapshot.go").read_text()
         detection = (STREAMING / "src/streaming/jobs/detection.py").read_text()
         self.assertIn('"sysarmor.detection.policy/v1"', publisher)
-        self.assertIn('"sysarmor.detection.policy/v1"', detection)
+        validation = (STREAMING / "src/streaming/preprocessing/policy_validation.py").read_text()
+        self.assertIn('"sysarmor.detection.policy/v1"', validation)
+        self.assertIn("from streaming.preprocessing.policy_validation import validate_policy as _validate_policy", detection)
+        self.assertIn("_validate_policy(policy)", detection)
 
     def test_streaming_runtime_has_no_postgres_dependency(self):
         banned = re.compile(r"postgres|lib/pq|SYSARMOR_POSTGRES", re.IGNORECASE)

@@ -387,7 +387,11 @@ def case_kind(workload, scenario):
 def case_paths(results, bench_case_dir=None, scope="local"):
     if not bench_case_dir:
         return None, None, None, None
-    if scope in ("manager", "full", "control"):
+    if scope == "full":
+        local = case_paths(results, bench_case_dir, "local")
+        manager = case_paths(results, bench_case_dir, "manager")
+        return local[0], local[1], manager[2], manager[3]
+    if scope in ("manager", "control"):
         manager_events = bench_case_dir / "manager.events.ndjson"
         manager_signals = bench_case_dir / "manager.signals.ndjson"
         manager_incidents = bench_case_dir / "manager.incidents.ndjson"
@@ -451,7 +455,7 @@ def objective_metrics(name, event_rows, signal_rows, conclusion_signal_ids, sign
     }
 
 
-def evaluate_case(labels_doc, events, signals, bench_summary, auxiliary_events=None):
+def evaluate_case(labels_doc, events, signals, bench_summary, auxiliary_events=None, infer_missing=True):
     event_labels = labels_doc.get("labels", {}).get("events") or []
     signal_labels = labels_doc.get("labels", {}).get("signals") or []
     objectives = labels_doc.get("objectives") or {}
@@ -467,7 +471,8 @@ def evaluate_case(labels_doc, events, signals, bench_summary, auxiliary_events=N
     observed_events = [canonical_event(row) for row in (events + supplemental_events)]
     observed_signals = [canonical_signal(row) for row in signals]
     observed_event_ids = {ev["id"] for ev in observed_events if ev["id"]}
-    missing_event_refs = inferred_missing_event_refs(event_labels, signal_labels, observed_signals, observed_event_ids)
+    missing_event_refs = (inferred_missing_event_refs(event_labels, signal_labels, observed_signals, observed_event_ids)
+                          if infer_missing else {})
     forbidden_signal_names = set(labels_doc.get("policy", {}).get("forbidden_signal_names") or [
         "download_by_lolbin",
         "payload_dropped",
@@ -663,8 +668,9 @@ def build_rows(args):
         auxiliary_events = filter_frames_by_window(auxiliary_events, window_start, window_end)
         signals = filter_frames_by_window(all_signals, window_start, window_end)
         if args.scope in ("manager", "full", "control"):
-            window_name = "manager_query"
-        evaluation = evaluate_case(labels_doc, events, signals, bench_summary, auxiliary_events)
+            window_name = "local_facts_manager_findings" if args.scope == "full" else "manager_query"
+        evaluation = evaluate_case(labels_doc, events, signals, bench_summary, auxiliary_events,
+                                   infer_missing=args.scope == "local")
         metrics = evaluation["metrics"]
         base = {
             "kind": case["kind"],

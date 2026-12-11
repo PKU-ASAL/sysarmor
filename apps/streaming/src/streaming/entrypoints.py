@@ -1,10 +1,11 @@
 """Flink submission entrypoints for streaming jobs."""
 
 import os
+from pyflink.common import Types
 
 from streaming.jobs.detection import build_graph
 from streaming.jobs.normalize import BYTE_ARRAY, NormalizeFunction, REJECTION_TAG
-from streaming.jobs.projection import FAILURE_TAG, METRICS_TAG, ProjectionFunction
+from streaming.jobs.projection import FAILURE_TAG, METRICS_TAG, ProjectionFunction, projection_key
 from streaming.runtime.config import StreamingConfig
 from streaming.runtime.kafka import configure_environment, sink, source
 from streaming.projection.opensearch import OpenSearchProjector
@@ -49,7 +50,7 @@ def run_projection():
     artifacts = source(env, config.artifact_topic, "sysarmor-projection-v1", config)
     if not config.opensearch_url:
         raise ValueError("SYSARMOR_OPENSEARCH_URL is required for projection")
-    projected = artifacts.process(
+    projected = artifacts.key_by(projection_key, key_type=Types.STRING()).process(
         ProjectionFunction(OpenSearchProjector(config.opensearch_url)),
         output_type=BYTE_ARRAY,
     ).set_parallelism(config.projection_parallelism).uid("projection").name("projection")

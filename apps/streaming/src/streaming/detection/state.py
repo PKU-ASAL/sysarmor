@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field, replace
 from time import perf_counter
+import json
 
 from packages.contracts.proto.streaming.v1 import streaming_pb2
 
@@ -10,13 +11,15 @@ from streaming.detectors.contracts import (
 )
 from streaming.detectors.registry import DetectorRegistry
 from streaming.detection.analysis import analyze
+from streaming.detection.artifacts import analysis_artifacts, artifact_id
+from streaming.detection.evidence_retention import retain_evidence_events
 from streaming.graph.state import ProvenanceGraph
 from streaming.windows.accumulator import WindowBatch
 from streaming.detection.state_parts import CampaignState, GraphState, SignalState
-
-
-DEFAULT_STATE_RETENTION_NS = 300_000_000_000
-MAX_SCOPE_RECORDS = 100_000
+from streaming.detection.retention_state import (
+    DEFAULT_STATE_RETENTION_NS, MAX_SCOPE_RECORDS, _Eviction, evict,
+    _observed_at, _record_order, _failure, _record_id, _policy_identity, _retention_ns,
+)
 
 
 @dataclass(frozen=True)
@@ -27,13 +30,7 @@ class DetectionResult:
     state_rewrite_required: bool = False
     metrics: dict = field(default_factory=dict)
     detector_diagnostics: tuple[dict, ...] = ()
-
-
-@dataclass(frozen=True)
-class _Eviction:
-    changed: bool = False
-    event_refs: tuple[str, ...] = ()
-    signal_refs: tuple[str, ...] = ()
+    evidence_gaps: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -110,9 +107,18 @@ class DetectionState:
     def _measured_results(self, records, changes, apply_ms, graph_rebuild_calls, analysis=None):
         started = perf_counter()
         outputs = self._direct_results(records, changes, analysis)
+        scope = self._scopes[records[-1].context.analysis_scope_key]
+        selection_started = perf_counter()
+        retained, gaps = retain_evidence_events(scope.events, records, analysis)
+        outputs[-1] = replace(outputs[-1],
+                              artifacts=outputs[-1].artifacts + retained, evidence_gaps=gaps)
         metrics = {
             **outputs[-1].metrics,
             "apply_ms": apply_ms,
+            "retention_select_ms": (perf_counter() - selection_started) * 1000,
+            "retained_events": len(retained),
+            "missing_evidence_events": sum(len(json.loads(gap.message)["missing_event_refs"])
+                                           for gap in gaps),
             "artifact_build_ms": (perf_counter() - started) * 1000,
             "graph_rebuild_calls": graph_rebuild_calls,
         }
@@ -217,7 +223,7 @@ class DetectionState:
         expiry = observed_ns + _retention_ns(policy)
         scope.expiries[_record_id(record)] = expiry
         scope.next_expiry_ns = min(scope.next_expiry_ns or expiry, expiry)
-        eviction = self._evict(scope, policy)
+        eviction = evict(scope, self._max_scope_records)
         graph_rebuilt = scope.graph is None or eviction.changed or (
             out_of_order and record.WhichOneof("payload") == "event"
         )
@@ -315,8 +321,8 @@ class DetectionState:
         context = record.context
         artifacts = []
         direct = record.signal if record.WhichOneof("payload") == "signal" else None
-        for artifact in _artifacts(context, observed_ns, result, direct):
-            identity = _artifact_id(artifact)
+        for artifact in analysis_artifacts(context, observed_ns, result, direct):
+            identity = artifact_id(artifact)
             if identity and identity not in scope.emitted:
                 scope.emitted[identity] = observed_ns
                 artifacts.append(artifact)
@@ -426,7 +432,7 @@ class DetectionState:
     def cleanup(self, scope_key: str, timestamp_ns: int, policy) -> None:
         scope = self._scopes.setdefault(scope_key, AgentAnalysisContext())
         scope.latest_ns = max(scope.latest_ns, timestamp_ns)
-        eviction = self._evict(scope, policy)
+        eviction = evict(scope, self._max_scope_records)
         self._expire_detector_states(scope, scope.latest_ns)
         if eviction.changed:
             scope.event_snapshot = [item.event for _, item in scope.events]
@@ -449,54 +455,6 @@ class DetectionState:
         if scope is not None:
             scope.rewrite_required = False
 
-    def _evict(self, scope: AgentAnalysisContext, policy) -> _Eviction:
-        before_count = len(scope.events) + len(scope.signals)
-        if (
-            before_count <= self._max_scope_records
-            and len(scope.emitted) <= self._max_scope_records
-            and (scope.next_expiry_ns == 0 or scope.next_expiry_ns > scope.latest_ns)
-        ):
-            return _Eviction()
-        before_events = {_record_id(record): record.event.id for _, record in scope.events}
-        before_signals = {_record_id(record): record.signal.id for _, record in scope.signals}
-        scope.events = [
-            item for item in scope.events
-            if scope.expiries.get(_record_id(item[1]), DEFAULT_STATE_RETENTION_NS + item[0]) > scope.latest_ns
-        ]
-        scope.signals = [
-            item for item in scope.signals
-            if scope.expiries.get(_record_id(item[1]), DEFAULT_STATE_RETENTION_NS + item[0]) > scope.latest_ns
-        ]
-        active_ids = {_record_id(item[1]) for item in [*scope.events, *scope.signals]}
-        scope.expiries = {
-            identity: expiry for identity, expiry in scope.expiries.items()
-            if identity in active_ids
-        }
-        scope.next_expiry_ns = min(scope.expiries.values(), default=0)
-        retained = sorted([*scope.events, *scope.signals], key=_record_order)[
-            -self._max_scope_records :
-        ]
-        scope.events = [item for item in retained if item[1].WhichOneof("payload") == "event"]
-        scope.signals = [item for item in retained if item[1].WhichOneof("payload") == "signal"]
-        active_ids = self._active_ids(scope)
-        scope.expiries = {
-            identity: expiry
-            for identity, expiry in scope.expiries.items()
-            if identity in active_ids
-        }
-        scope.next_expiry_ns = min(scope.expiries.values(), default=0)
-        emissions = sorted(
-            (observed_ns, identity)
-            for identity, observed_ns in scope.emitted.items()
-        )[-self._max_scope_records :]
-        scope.emitted = {identity: observed_ns for observed_ns, identity in emissions}
-        after = self._active_ids(scope)
-        return _Eviction(
-            changed=before_count != len(scope.events) + len(scope.signals),
-            event_refs=tuple(sorted(value for key, value in before_events.items() if key not in after)),
-            signal_refs=tuple(sorted(value for key, value in before_signals.items() if key not in after)),
-        )
-
     @staticmethod
     def _expire_detector_states(scope: AgentAnalysisContext, timestamp_ns: int) -> None:
         expired = {
@@ -509,10 +467,6 @@ class DetectionState:
             scope.detector_state_expiries.pop(key, None)
 
     @staticmethod
-    def _active_ids(scope: AgentAnalysisContext) -> set[str]:
-        return {_record_id(item[1]) for item in [*scope.events, *scope.signals]}
-
-    @staticmethod
     def _events(scope: AgentAnalysisContext) -> list:
         return [record.event for _, record in scope.events]
 
@@ -520,87 +474,3 @@ class DetectionState:
     def _last_record_order(scope: AgentAnalysisContext):
         tails = [values[-1] for values in (scope.events, scope.signals) if values]
         return max(map(_record_order, tails), default=None)
-
-
-def _observed_at(record) -> int:
-    if record.WhichOneof("payload") == "event" and record.event.occurred_at_ns:
-        return record.event.occurred_at_ns
-    return record.context.observed_at_unix_nano
-
-
-def _record_order(value):
-    observed_ns, record = value
-    payload = record.WhichOneof("payload")
-    identity = record.event.id if payload == "event" else record.signal.id
-    return observed_ns, payload, identity
-
-
-def _failure(record, reason: str, retryable: bool):
-    return streaming_pb2.DetectionFailure(
-        telemetry=record,
-        reason_code=reason,
-        message=reason,
-        retryable=retryable,
-    )
-
-
-def _record_id(record) -> str:
-    payload = record.WhichOneof("payload")
-    identity = record.event.id if payload == "event" else record.signal.id
-    return payload + ":" + identity
-
-
-def _policy_identity(record):
-    context = record.context
-    return context.tenant_id, context.policy_id, context.policy_version
-
-
-def _retention_ns(policy) -> int:
-    if policy is None:
-        return DEFAULT_STATE_RETENTION_NS
-    return policy.detection.converge.state_retention_ns or DEFAULT_STATE_RETENTION_NS
-
-
-def _artifacts(context, observed_ns, result, direct_signal=None) -> list:
-    artifacts = []
-    if direct_signal is not None:
-        artifacts.append(
-            streaming_pb2.AnalysisArtifact(
-                schema_version="sysarmor.analysis.artifact/v1",
-                tenant_id=context.tenant_id,
-                analysis_scope_key=context.analysis_scope_key,
-                observed_at_unix_nano=observed_ns,
-                context=context,
-                signal=direct_signal,
-            )
-        )
-    if result is None:
-        return artifacts
-    for signal in result.cloud_signals:
-        artifacts.append(
-            streaming_pb2.AnalysisArtifact(
-                schema_version="sysarmor.analysis.artifact/v1",
-                tenant_id=context.tenant_id,
-                analysis_scope_key=context.analysis_scope_key,
-                observed_at_unix_nano=observed_ns,
-                context=context,
-                signal=signal,
-            )
-        )
-    for incident in result.incidents:
-        artifacts.append(
-            streaming_pb2.AnalysisArtifact(
-                schema_version="sysarmor.analysis.artifact/v1",
-                tenant_id=context.tenant_id,
-                analysis_scope_key=context.analysis_scope_key,
-                observed_at_unix_nano=observed_ns,
-                context=context,
-                incident=incident,
-            )
-        )
-    return artifacts
-
-
-def _artifact_id(artifact) -> str:
-    payload = artifact.WhichOneof("payload")
-    return artifact.signal.id if payload == "signal" else artifact.incident.id

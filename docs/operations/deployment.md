@@ -53,7 +53,7 @@ make install-agent
 sudo sysarmorctl agent health
 ```
 
-安装器构建 Agent 和 `sysarmorctl`，安装 Tetragon bundle，写入默认配置和策略，并启用 `sysarmor-agent.service`。Sensor installer 未收到本地 archive 时会使用 `deployments/sensors/tetragon/bundle.env` 中的版本与下载地址。
+安装器构建 Agent 和 `sysarmorctl`，安装 Tetragon bundle，写入默认配置和策略，并启用 `sysarmor-agent.service`。Sensor installer 未收到本地 archive 时会使用 `release/sensors/tetragon/bundle.env` 中的版本与下载地址。
 
 | 路径 | 内容 |
 |---|---|
@@ -175,7 +175,7 @@ SYSARMOR_OPENSEARCH_PORT=39200 make deploy
 
 ## 身份与信任
 
-`make auth-init` 在 `deployments/pki/agent-plane-mtls/runtime/` 创建：
+`make auth-init` 在 `deploy/security/agent-plane-mtls/runtime/` 创建：
 
 - Auth.js session 密钥和一次性 bootstrap 管理员凭据；
 - BFF 签发 Manager JWT 所需的 RS256 密钥；
@@ -233,3 +233,11 @@ make uninstall-agent PURGE=1
 ```
 
 `reset`、`clean` 和 `PURGE=1` 会删除状态或数据，执行前先按[维护指南](maintenance.md)完成备份。
+
+### 证据 Event 投影升级
+
+新增 Event artifact 后，先发布能够读取新合同的 Projection，再发布 Detection。旧消费者不能处理 Event payload。Projection 从无托管缓冲改为 keyed pending state；切换前停止上游写入、确认旧投影队列排空并记录 Kafka offset，验证 savepoint 兼容后恢复，不能直接从 latest 跳过历史。之后的版本必须保留 projection operator UID、最大并行度和固定桶算法，变更时验证状态迁移。
+
+投影默认每批最多 100 条、1 MiB 编码体，低流量由 500 ms timer 发送。超限文档和永久 mapping 错误保留于失败 Topic；临时依赖错误触发 Flink 恢复，部署必须配置合适的重启与监控。`projected` 输出代表 bulk 已确认，搜索可见性仍取决于 OpenSearch refresh。Kafka `read_committed` 使各级消费者等待上游 checkpoint 提交，默认 checkpoint 间隔为 30 秒，应计入延迟预算。
+
+本次升级只对之后的检测选择并留存 Event，不自动补齐旧告警。Event 与 Incident 的查询保留期限应配套规划；当前初始化没有自动删除策略，选择性留存减少增长速度但不限制总容量。完整 Incident 更新版本管理是独立后续工作，不应把 Event 查询完整性解释为 Incident 所有历史版本均已保存。

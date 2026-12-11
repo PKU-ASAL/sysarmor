@@ -29,7 +29,7 @@ func main() {
 	defer stop()
 	openCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	runtime, closer, err := bootstrap.NewGateway(openCtx, config)
+	runtime, closer, err := bootstrap.NewGateway(openCtx, *config)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "bootstrap gateway: %v\n", err)
 		os.Exit(1)
@@ -45,8 +45,8 @@ func main() {
 	}
 }
 
-func gatewayFlags() (bootstrap.GatewayRuntimeConfig, *string) {
-	config := bootstrap.GatewayRuntimeConfig{}
+func gatewayFlags() (*bootstrap.GatewayRuntimeConfig, *string) {
+	config := &bootstrap.GatewayRuntimeConfig{}
 	flag.StringVar(&config.Listen, "listen", ":9444", "gateway agent data/control gRPC listen address")
 	flag.StringVar(&config.HealthListen, "health-listen", ":9445", "gateway health/metrics HTTP listen address; empty disables HTTP health")
 	flag.StringVar(&config.TLSCert, "tls-cert", envDefault("SYSARMOR_GRPC_TLS_CERT", ""), "gateway gRPC server TLS certificate")

@@ -86,7 +86,7 @@ vagrant ssh mgr -c "curl -sf http://127.0.0.1:9443/healthz" \
 vagrant ssh mgr -c "curl -sf http://127.0.0.1:9445/healthz" \
   > "$RESULTS/raw/gateway.healthz.end.json"
 capture_manager_metrics "$RESULTS/raw/manager.metrics.end.json"
-vagrant ssh mgr -c "cd /opt/sysarmor/platform && $COMPOSE_COMMAND -f deployments/compose.platform.yaml -f deployments/compose.vm-topology.yaml ps" \
+vagrant ssh mgr -c "cd /opt/sysarmor/platform && $COMPOSE_COMMAND -f deploy/compose/platform.yaml -f deploy/compose/vm-topology.yaml ps" \
   > "$RESULTS/raw/platform.compose.ps.txt"
 validate_compose_status "$RESULTS/raw/platform.compose.ps.txt"
 

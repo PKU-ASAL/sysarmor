@@ -53,7 +53,7 @@ echo "[sync-agent-vm] uploading current sysarmor-agent distribution to $NODE in 
 vagrant upload "$REPO/dist/bin/sysarmor-agent" /tmp/sysarmor-agent.upload "$NODE" >/dev/null
 vagrant upload "$REPO/dist/bin/sysarmorctl" /tmp/sysarmorctl.upload "$NODE" >/dev/null
 vagrant upload "$REPO/dist/bin/sysarmor-content-sign" /tmp/sysarmor-content-sign.upload "$NODE" >/dev/null
-vagrant upload "$REPO/deployments" /tmp/sysarmor-deployments.upload "$NODE" >/dev/null
+vagrant upload "$REPO/release" /tmp/sysarmor-release.upload "$NODE" >/dev/null
 if [[ -n "$LEARNING_MODEL" ]]; then
   vagrant upload "$LEARNING_MODEL" /tmp/sysarmor-learning-model.upload "$NODE" >/dev/null
 fi
@@ -83,11 +83,11 @@ sudo pkill -x sysarmor-agent 2>/dev/null || true
 sudo pkill -x tetragon 2>/dev/null || true
 sudo pkill -x tetra 2>/dev/null || true
 sudo install -m 0755 /tmp/sysarmorctl.upload /usr/local/bin/sysarmorctl
-content_source=/tmp/sysarmor-deployments.upload/agent/content
+content_source=/tmp/sysarmor-release.upload/endpoint/content
 if [ '$INCLUDE_BENCH_CONTENT' = '1' ]; then
   sudo rm -rf /tmp/sysarmor-agent-content
   sudo install -d -m 0755 /tmp/sysarmor-agent-content
-  sudo cp -a /tmp/sysarmor-deployments.upload/agent/content/. /tmp/sysarmor-agent-content/
+  sudo cp -a /tmp/sysarmor-release.upload/endpoint/content/. /tmp/sysarmor-agent-content/
   sudo cp -a /tmp/sysarmor-bench-content.upload/. /tmp/sysarmor-agent-content/
   content_source=/tmp/sysarmor-agent-content
 fi
@@ -154,12 +154,12 @@ if ! sudo SYSARMOR_AGENT_BIN=/tmp/sysarmor-agent.upload \
   SYSARMOR_CTL_BIN=/tmp/sysarmorctl.upload \
   SYSARMOR_CONTENT_SIGN_BIN=/tmp/sysarmor-content-sign.upload \
   SYSARMOR_AGENT_CONFIG=/tmp/sysarmor-agent.yaml \
-  SYSARMOR_COLLECTION_POLICY=/tmp/sysarmor-deployments.upload/agent/policy.json \
+  SYSARMOR_COLLECTION_POLICY=/tmp/sysarmor-release.upload/endpoint/policy.json \
   SYSARMOR_CONTENT_SOURCE="\$content_source" \
   SYSARMOR_TETRAGON_BUNDLE_DIR='$TETRAGON_BUNDLE_DIR' \
   SYSARMOR_TETRAGON_INSTALL_DIR='$TETRAGON_INSTALL_DIR' \
   $archive_env \
-  bash /tmp/sysarmor-deployments.upload/agent/install-agent.sh >/tmp/sysarmor-install-agent.log 2>&1; then
+  bash /tmp/sysarmor-release.upload/endpoint/install-agent.sh >/tmp/sysarmor-install-agent.log 2>&1; then
   sudo cat /tmp/sysarmor-install-agent.log >&2
   exit 1
 fi

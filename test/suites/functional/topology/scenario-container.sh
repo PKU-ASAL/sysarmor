@@ -50,7 +50,7 @@ wait_manager() {
 
 install_from_manager() {
   find_tetragon_archive
-  "$REPO/deployments/agent/package-agent.sh" \
+  "$REPO/release/endpoint/package-agent.sh" \
     --version "topology-$CASE" --output "$TMP/agent.tar.gz" \
     --agent-bin "$REPO/dist/bin/sysarmor-agent" --ctl-bin "$REPO/dist/bin/sysarmorctl" \
     --tetragon-archive "$TETRAGON_ARCHIVE" \

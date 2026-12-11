@@ -118,7 +118,7 @@ sa_build_go_bins() {
   local app pkg
   for pkg in "$@"; do
     case "$pkg" in
-      sysarmor-agent|sysarmor-content-sign) app="agent" ;;
+      sysarmor-agent|sysarmor-content-sign) app="endpoint" ;;
       sysarmor-gateway|sysarmor-manager) app="manager" ;;
       sysarmorctl) app="cli" ;;
       *) echo "unsupported SysArmor binary: $pkg" >&2; return 2 ;;
@@ -128,10 +128,13 @@ sa_build_go_bins() {
 }
 
 sa_start_postgres_gateway() {
+  : "${SYSARMOR_POSTGRES_DSN:?SYSARMOR_POSTGRES_DSN is required}"
+  : "${SYSARMOR_KAFKA_BROKERS:?SYSARMOR_KAFKA_BROKERS is required}"
   local extra_args=("$@")
   "$BIN/sysarmor-gateway" \
     --listen "127.0.0.1:$GRPC_PORT" \
     --health-listen "127.0.0.1:$GATEWAY_HEALTH_PORT" \
+    --kafka-brokers "$SYSARMOR_KAFKA_BROKERS" \
     --postgres-driver "${SYSARMOR_POSTGRES_DRIVER:-postgres}" \
     --postgres-dsn "${SYSARMOR_POSTGRES_DSN:?SYSARMOR_POSTGRES_DSN is required}" \
     "${extra_args[@]}" \
@@ -139,8 +142,25 @@ sa_start_postgres_gateway() {
   GATEWAY_PID=$!
 }
 
+sa_prepare_manager_pki() {
+  local pki_dir="$TMP/manager-pki"
+  bash "$REPO_ROOT/tools/pki/gen-agent-plane-mtls.sh" "$pki_dir" >/dev/null
+  openssl genrsa -out "$pki_dir/artifact-signing-key.pem" 2048 >/dev/null 2>&1
+  chmod 0600 "$pki_dir/artifact-signing-key.pem"
+  openssl rsa -in "$pki_dir/artifact-signing-key.pem" -pubout \
+    -out "$pki_dir/artifact-public.pem" >/dev/null 2>&1
+  export SYSARMOR_AGENT_CA_CERT="$pki_dir/ca.pem"
+  export SYSARMOR_AGENT_CA_KEY="$pki_dir/ca-key.pem"
+  export SYSARMOR_ARTIFACT_PUBLIC_KEY="$pki_dir/artifact-public.pem"
+  export SYSARMOR_ARTIFACT_DIR="$TMP/artifacts"
+}
+
 sa_start_postgres_manager() {
+  : "${SYSARMOR_POSTGRES_DSN:?SYSARMOR_POSTGRES_DSN is required}"
+  : "${SYSARMOR_KAFKA_BROKERS:?SYSARMOR_KAFKA_BROKERS is required}"
   local extra_args=("$@")
+  : "${SYSARMOR_OPENSEARCH_URL:?SYSARMOR_OPENSEARCH_URL is required}"
+  sa_prepare_manager_pki
   local jwt_dir="$TMP/manager-jwt"
   local jwt_issuer="sysarmor-test"
   local jwt_audience="sysarmor-manager"
@@ -149,8 +169,10 @@ sa_start_postgres_manager() {
   export SYSARMOR_MANAGER_JWT
   "$BIN/sysarmor-manager" \
     --listen "127.0.0.1:$MANAGER_PORT" \
+    --kafka-brokers "$SYSARMOR_KAFKA_BROKERS" \
     --postgres-driver "${SYSARMOR_POSTGRES_DRIVER:-postgres}" \
     --postgres-dsn "${SYSARMOR_POSTGRES_DSN:?SYSARMOR_POSTGRES_DSN is required}" \
+    --opensearch-url "$SYSARMOR_OPENSEARCH_URL" \
     --jwt-public-key "$jwt_dir/manager-jwt-public.pem" \
     --jwt-issuer "$jwt_issuer" \
     --jwt-audience "$jwt_audience" \

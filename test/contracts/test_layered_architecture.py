@@ -60,7 +60,7 @@ STANDARD_LIBRARY = {
     "ports": {"context", "errors", "io", "time"},
 }
 ADAPTER_BRIDGE_IMPORTS = {
-    f"{MODULE}apps/agent/internal/adapters/sqlite",
+    f"{MODULE}apps/endpoint/internal/adapters/sqlite",
     f"{MODULE}packages/sensor-sdk/contract",
     f"{MODULE}packages/tlsconfig",
 }
@@ -94,7 +94,7 @@ def import_allowed(owner, imported, product):
 
 def go_layered_packages(repo):
     result = subprocess.run(
-        ["go", "list", "-mod=readonly", "-json", "./apps/agent/...", "./apps/manager/..."],
+        ["go", "list", "-mod=readonly", "-json", "./apps/endpoint/...", "./apps/manager/..."],
         cwd=repo,
         check=True,
         capture_output=True,
@@ -120,7 +120,7 @@ class LayeredArchitectureContractTest(unittest.TestCase):
         cls.repo = Path(__file__).resolve().parents[2]
 
     def test_task9_retires_agent_control_and_api_legacy_roots(self):
-        root = self.repo / "apps/agent/internal"
+        root = self.repo / "apps/endpoint/internal"
         self.assertTrue((root / "application/control").is_dir())
         self.assertTrue((root / "adapters/inbound/unix").is_dir())
         self.assertTrue((root / "adapters/inbound/grpc").is_dir())
@@ -130,7 +130,7 @@ class LayeredArchitectureContractTest(unittest.TestCase):
             self.assertFalse((root / name).exists(), f"legacy agent root remains: {name}")
 
     def test_task10_retires_agent_infrastructure_legacy_roots(self):
-        root = self.repo / "apps/agent/internal"
+        root = self.repo / "apps/endpoint/internal"
         for relative in ("adapters/config", "adapters/sqlite", "adapters/sensor/fake", "adapters/sensor/tetragon", "adapters/system"):
             self.assertTrue((root / relative).is_dir(), f"missing agent adapter: {relative}")
         for name in ("config", "daemon", "localstore", "sensors", "tamper"):
@@ -152,7 +152,7 @@ class LayeredArchitectureContractTest(unittest.TestCase):
 
     def test_task12_bootstrap_coordinator_only_composes_runtime_components(self):
         source = (
-            self.repo / "apps/agent/internal/bootstrap/runtime/runtime.go"
+            self.repo / "apps/endpoint/internal/bootstrap/runtime/runtime.go"
         ).read_text()
         self.assertNotIn("type Runtime struct", source)
         self.assertNotIn("func NewRuntime(", source)
@@ -202,12 +202,12 @@ class LayeredArchitectureContractTest(unittest.TestCase):
         self.assertNotRegex(telemetry.group("body"), r"(?m)^\s*normalizer\s+")
 
         lifecycle = (
-            self.repo / "apps/agent/internal/bootstrap/runtime/lifecycle.go"
+            self.repo / "apps/endpoint/internal/bootstrap/runtime/lifecycle.go"
         ).read_text()
         self.assertIn("startRuntime(ctx context.Context, startup *runtimeStartup", lifecycle)
         self.assertIn("r.startRuntime(ctx, &startup", source)
 
-        runtime_root = self.repo / "apps/agent/internal/bootstrap/runtime"
+        runtime_root = self.repo / "apps/endpoint/internal/bootstrap/runtime"
         production = {
             path.name: path.read_text()
             for path in runtime_root.glob("*.go")
@@ -237,7 +237,7 @@ class LayeredArchitectureContractTest(unittest.TestCase):
             )
 
     def test_product_layer_roots_exist(self):
-        for product in ("agent", "manager"):
+        for product in ("endpoint", "manager"):
             for layer in LAYERS:
                 path = self.repo / "apps" / product / "internal" / layer
                 with self.subTest(product=product, layer=layer):
@@ -252,27 +252,27 @@ class LayeredArchitectureContractTest(unittest.TestCase):
 
     def test_agent_management_domain_is_layered(self):
         self.assertTrue(
-            (self.repo / "apps/agent/internal/domain/management").is_dir()
+            (self.repo / "apps/endpoint/internal/domain/management").is_dir()
         )
-        self.assertFalse((self.repo / "apps/agent/internal/management").exists())
+        self.assertFalse((self.repo / "apps/endpoint/internal/management").exists())
 
     def test_agent_event_domain_is_layered(self):
-        self.assertTrue((self.repo / "apps/agent/internal/domain/event").is_dir())
+        self.assertTrue((self.repo / "apps/endpoint/internal/domain/event").is_dir())
         self.assertTrue(
-            (self.repo / "apps/agent/internal/adapters/sensor/tetragon").is_dir()
+            (self.repo / "apps/endpoint/internal/adapters/sensor/tetragon").is_dir()
         )
-        self.assertFalse((self.repo / "apps/agent/internal/event").exists())
+        self.assertFalse((self.repo / "apps/endpoint/internal/event").exists())
 
     def test_agent_sensor_adapter_does_not_forward_to_contract_adapter(self):
         source = (
             self.repo
-            / "apps/agent/internal/adapters/sensor/tetragon/event_mapper.go"
+            / "apps/endpoint/internal/adapters/sensor/tetragon/event_mapper.go"
         ).read_text()
         self.assertNotIn("internal/adapters/contracts", source)
         self.assertNotIn("packages/contracts/proto/event", source)
 
     def test_agent_policy_domain_is_layered(self):
-        root = self.repo / "apps/agent/internal"
+        root = self.repo / "apps/endpoint/internal"
         self.assertTrue((root / "domain/policy").is_dir())
         self.assertTrue((root / "adapters/policy").is_dir())
         self.assertFalse((root / "policy").exists())
@@ -284,7 +284,7 @@ class LayeredArchitectureContractTest(unittest.TestCase):
             )
 
     def test_task11_agent_domains_do_not_import_external_formats_or_infrastructure(self):
-        root = self.repo / "apps/agent/internal/domain"
+        root = self.repo / "apps/endpoint/internal/domain"
         forbidden = (
             "encoding/json",
             "encoding/yaml",
@@ -305,19 +305,19 @@ class LayeredArchitectureContractTest(unittest.TestCase):
                     )
 
     def test_agent_content_activation_is_layered(self):
-        root = self.repo / "apps/agent/internal"
+        root = self.repo / "apps/endpoint/internal"
         self.assertTrue((root / "domain/content").is_dir())
         self.assertTrue((root / "application/content").is_dir())
         self.assertTrue((root / "adapters/content").is_dir())
         self.assertFalse((root / "content").exists())
 
     def test_content_activation_contract_is_typed(self):
-        for relative in ("apps/agent/internal/ports/content.go", "apps/agent/internal/application/content/activate.go"):
+        for relative in ("apps/endpoint/internal/ports/content.go", "apps/endpoint/internal/application/content/activate.go"):
             source = (self.repo / relative).read_text()
             self.assertNotIn("any", source, f"untyped content contract remains: {relative}")
 
     def test_policy_application_contract_is_typed_and_inner(self):
-        root = self.repo / "apps/agent/internal/application/policy"
+        root = self.repo / "apps/endpoint/internal/application/policy"
         self.assertTrue(root.is_dir())
         for source in root.glob("*.go"):
             text = source.read_text()
@@ -327,7 +327,7 @@ class LayeredArchitectureContractTest(unittest.TestCase):
             self.assertNotIn("any", text)
 
     def test_enrollment_application_hides_legacy_protocols(self):
-        root = self.repo / "apps/agent/internal/application/enrollment"
+        root = self.repo / "apps/endpoint/internal/application/enrollment"
         for source in root.glob("*.go"):
             if source.name.endswith("_test.go"):
                 continue
@@ -336,7 +336,7 @@ class LayeredArchitectureContractTest(unittest.TestCase):
             self.assertNotIn("UnenrollmentProtocol", text)
 
     def test_response_inner_layers_hide_transport_contracts(self):
-        root = self.repo / "apps/agent/internal"
+        root = self.repo / "apps/endpoint/internal"
         for relative in ("domain/response", "application/response", "ports"):
             for source in (root / relative).glob("*.go"):
                 text = source.read_text()
@@ -345,7 +345,7 @@ class LayeredArchitectureContractTest(unittest.TestCase):
                 self.assertNotIn("packages/contracts/proto", text)
 
     def test_task11_agent_business_models_are_domain_owned(self):
-        root = self.repo / "apps/agent/internal"
+        root = self.repo / "apps/endpoint/internal"
         for relative in ("domain/policy", "domain/response"):
             self.assertTrue((root / relative).is_dir(), f"missing Agent domain: {relative}")
         forbidden = ("packages/policy", "packages/response", "packages/eventmodel")
@@ -367,7 +367,7 @@ class LayeredArchitectureContractTest(unittest.TestCase):
                     )
 
     def test_policy_application_uses_typed_services_only(self):
-        root = self.repo / "apps/agent/internal/application/policy"
+        root = self.repo / "apps/endpoint/internal/application/policy"
         self.assertFalse((root / "activate.go").exists())
         self.assertFalse((root / "activate_test.go").exists())
         self.assertTrue((root / "source.go").exists())
@@ -376,7 +376,7 @@ class LayeredArchitectureContractTest(unittest.TestCase):
             self.assertIn(f"type {name.title()}Service struct", source)
 
     def test_policy_control_has_no_runtime_facades(self):
-        root = self.repo / "apps/agent/internal"
+        root = self.repo / "apps/endpoint/internal"
         legacy_types = (
             "EndpointPolicyRuntime",
             "CollectionPolicyRuntime",
@@ -391,7 +391,7 @@ class LayeredArchitectureContractTest(unittest.TestCase):
             self.assertFalse((root / "daemon" / f"{name}_policy_runtime.go").exists())
 
     def test_migrated_policy_controls_do_not_import_infrastructure(self):
-        root = self.repo / "apps/agent/internal/application/control"
+        root = self.repo / "apps/endpoint/internal/application/control"
         forbidden = ("internal/adapters/", "sensor-sdk/contract", "packages/policy")
         for name in ("endpoint", "collection", "detection", "telemetry"):
             source = (root / f"{name}_policy.go").read_text()
@@ -399,17 +399,17 @@ class LayeredArchitectureContractTest(unittest.TestCase):
                 self.assertNotIn(import_path, source, f"infrastructure import remains: {source}")
 
     def test_agent_detection_matcher_is_layered(self):
-        root = self.repo / "apps/agent/internal"
+        root = self.repo / "apps/endpoint/internal"
         self.assertTrue((root / "domain/detection/matcher").is_dir())
         self.assertFalse((root / "detection/matcher").exists())
 
     def test_agent_detection_compiler_is_layered(self):
-        root = self.repo / "apps/agent/internal"
+        root = self.repo / "apps/endpoint/internal"
         self.assertTrue((root / "domain/detection/compiler").is_dir())
         self.assertFalse((root / "detection/validation.go").exists())
 
     def test_agent_detection_signal_contract_is_layered(self):
-        root = self.repo / "apps/agent/internal"
+        root = self.repo / "apps/endpoint/internal"
         self.assertTrue((root / "domain/detection/signal.go").is_file())
         self.assertTrue((root / "adapters/contracts/detection.go").is_file())
         for name in ("correlate.go", "evidence_entities.go"):
@@ -435,16 +435,16 @@ class LayeredArchitectureContractTest(unittest.TestCase):
         self.assertNotIn("repeated string terminals", incident_proto)
 
         sources = {
-            "agent signal": "apps/agent/internal/domain/detection/signal.go",
+            "agent signal": "apps/endpoint/internal/domain/detection/signal.go",
             "manager signal": "apps/manager/internal/domain/telemetry/model.go",
-            "policy document": "apps/agent/internal/adapters/content/document.go",
+            "policy document": "apps/endpoint/internal/adapters/content/document.go",
             "signal query": "apps/manager/internal/adapters/outbound/opensearch/telemetry_query.go",
             "telemetry CLI": "apps/cli/cmd/sysarmorctl/manager_telemetry.go",
         }
         sources.update(
             {
                 f"agent content {source.name}": str(source.relative_to(self.repo))
-                for source in (self.repo / "deployments/agent/content").rglob("*.json")
+                for source in (self.repo / "deploy/endpoint/content").rglob("*.json")
             }
         )
         for label, relative in sources.items():
@@ -453,7 +453,7 @@ class LayeredArchitectureContractTest(unittest.TestCase):
                 self.assertNotRegex(text, r"\b[Tt]erminal\b|GetTerminal|--terminal|json:\"terminal")
 
     def test_signal_schema_migration_sets_canonical_dimensions(self):
-        migration = (self.repo / "deployments/opensearch/init.sh").read_text()
+        migration = (self.repo / "deploy/config/opensearch/init.sh").read_text()
         self.assertIn("--retry-all-errors", migration)
         for assignment in (
             "ctx._source.stage =",
@@ -465,7 +465,7 @@ class LayeredArchitectureContractTest(unittest.TestCase):
         self.assertIn("SIGNAL_WHERE_ENDPOINT", migration)
 
     def test_agent_detection_runtime_uses_domain_events(self):
-        root = self.repo / "apps/agent/internal/domain/detection/runtime"
+        root = self.repo / "apps/endpoint/internal/domain/detection/runtime"
         for source in root.glob("*.go"):
             if source.name.endswith("_test.go"):
                 continue
@@ -473,7 +473,7 @@ class LayeredArchitectureContractTest(unittest.TestCase):
 
     def test_agent_detection_adapter_is_not_a_runtime_facade(self):
         source = (
-            self.repo / "apps/agent/internal/adapters/detection/runtime.go"
+            self.repo / "apps/endpoint/internal/adapters/detection/runtime.go"
         ).read_text()
         self.assertNotRegex(source, r"type\s+\w+\s*=\s*domainruntime\.")
         self.assertNotIn("type Engine struct", source)
@@ -482,7 +482,7 @@ class LayeredArchitectureContractTest(unittest.TestCase):
 
     def test_all_unlayered_roots_are_explicit_legacy(self):
         ungoverned = []
-        for product in ("agent", "manager"):
+        for product in ("endpoint", "manager"):
             internal = self.repo / "apps" / product / "internal"
             for path in internal.iterdir():
                 relative = str(path.relative_to(self.repo))
@@ -555,7 +555,7 @@ import (
 
     def test_products_do_not_import_each_others_internals(self):
         violations = []
-        for product, other in (("agent", "manager"), ("manager", "agent")):
+        for product, other in (("endpoint", "manager"), ("manager", "endpoint")):
             forbidden = f"{MODULE}apps/{other}/internal/"
             for source in (self.repo / "apps" / product).rglob("*.go"):
                 if forbidden in source.read_text():
@@ -578,9 +578,9 @@ import (
     def test_agent_commands_depend_on_bootstrap_only(self):
         violations = []
         for command in ("sysarmor-agent", "sysarmor-content-sign"):
-            source = self.repo / "apps" / "agent" / "cmd" / command / "main.go"
+            source = self.repo / "apps" / "endpoint" / "cmd" / command / "main.go"
             for imported in IMPORT_PATTERN.findall(source.read_text()):
-                if imported == f"{MODULE}apps/agent/internal/bootstrap":
+                if imported == f"{MODULE}apps/endpoint/internal/bootstrap":
                     continue
                 if imported.startswith(MODULE):
                     violations.append(f"{command}: {imported}")
@@ -589,7 +589,7 @@ import (
         self.assertEqual([], violations, "command bypasses bootstrap:\n" + "\n".join(violations))
 
     def test_agent_runtime_does_not_own_policy_assembly(self):
-        runtime = self.repo / "apps" / "agent" / "internal" / "bootstrap" / "runtime"
+        runtime = self.repo / "apps" / "endpoint" / "internal" / "bootstrap" / "runtime"
         self.assertFalse((runtime / "policy_assembly.go").exists())
         violations = []
         for source in runtime.glob("*.go"):
@@ -600,7 +600,7 @@ import (
         self.assertEqual([], violations, f"runtime owns policy assembly: {violations}")
 
     def test_agent_runtime_does_not_own_telemetry_delivery(self):
-        runtime = self.repo / "apps" / "agent" / "internal" / "bootstrap" / "runtime"
+        runtime = self.repo / "apps" / "endpoint" / "internal" / "bootstrap" / "runtime"
         for retired in ("export_pipeline.go", "exporter.go"):
             with self.subTest(retired=retired):
                 self.assertFalse((runtime / retired).exists())
@@ -609,7 +609,7 @@ import (
         self.assertNotIn("exportPipeline", network)
 
     def test_agent_runtime_health_has_no_inert_reporting_path(self):
-        runtime = self.repo / "apps/agent/internal/bootstrap/runtime"
+        runtime = self.repo / "apps/endpoint/internal/bootstrap/runtime"
         production = "\n".join(
             source.read_text()
             for source in runtime.glob("*.go")
@@ -635,7 +635,7 @@ import (
     def test_agent_endpoint_candidate_keeps_only_activation_state(self):
         source = (
             self.repo
-            / "apps/agent/internal/bootstrap/runtime/endpoint_policy_application.go"
+            / "apps/endpoint/internal/bootstrap/runtime/endpoint_policy_application.go"
         ).read_text()
         candidate = re.search(
             r"type endpointCandidate struct \{(?P<body>.*?)\n\}", source, re.DOTALL
@@ -645,14 +645,14 @@ import (
         self.assertNotIn("compile.ResolvedRefs", source)
 
     def test_agent_capability_has_one_domain_to_wire_mapper(self):
-        runtime = self.repo / "apps/agent/internal/bootstrap/runtime"
+        runtime = self.repo / "apps/endpoint/internal/bootstrap/runtime"
         health = (runtime / "health.go").read_text()
         self.assertIn(
             "contractadapter.SensorCapability(r.sensor.domainCapability())", health
         )
 
         mapper = (
-            self.repo / "apps/agent/internal/adapters/contracts/health.go"
+            self.repo / "apps/endpoint/internal/adapters/contracts/health.go"
         ).read_text()
         self.assertIn("func SensorCapability(value domainhealth.Capability)", mapper)
         self.assertNotIn("healthCapability(", mapper)
@@ -662,7 +662,7 @@ import (
 
     def test_agent_endpoint_runtime_uses_pipeline_application(self):
         source = (
-            self.repo / "apps" / "agent" / "internal" / "bootstrap" / "runtime" / "endpoint_runtime.go"
+            self.repo / "apps" / "endpoint" / "internal" / "bootstrap" / "runtime" / "endpoint_runtime.go"
         ).read_text()
         self.assertIn("applicationpipeline.New", source)
         self.assertIn("pipeline.Process", source)
@@ -672,7 +672,7 @@ import (
     def test_domain_does_not_import_protobuf(self):
         forbidden = f"{MODULE}packages/contracts/proto"
         violations = []
-        for product in ("agent", "manager"):
+        for product in ("endpoint", "manager"):
             domain = self.repo / "apps" / product / "internal" / "domain"
             for source in domain.rglob("*.go"):
                 if forbidden in source.read_text():
@@ -688,7 +688,7 @@ import (
         self.assertTrue(workflow.is_file(), "missing .github/workflows/architecture.yml")
 
     def test_layer_governance_links_resolve(self):
-        for product in ("agent", "manager"):
+        for product in ("endpoint", "manager"):
             for layer in LAYERS:
                 readme = self.repo / "apps" / product / "internal" / layer / "README.md"
                 relative = re.search(r"\]\(([^)]+)\)", readme.read_text()).group(1)

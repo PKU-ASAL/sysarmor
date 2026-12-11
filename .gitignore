@@ -34,3 +34,12 @@ __pycache__/
 
 # OS
 .DS_Store
+
+# deployment local environment
+deployments/.env
+
+# deployment PKI runtime secrets
+deploy/security/agent-plane-mtls/runtime/
+
+# Local deployment credentials
+deploy/.env
