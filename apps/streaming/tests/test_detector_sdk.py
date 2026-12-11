@@ -89,6 +89,16 @@ class BuiltinCatalogTest(unittest.TestCase):
             {"rule-correlation-v1", "nodlink"}, set(sdk.DetectorRegistry.known())
         )
 
+    def test_empty_names_build_every_registered_detector(self):
+        """Omitting names runs the whole registry; unknown names fail loudly."""
+        importlib.import_module("streaming.detectors")
+        registry = load_sdk().DetectorRegistry
+        self.assertEqual(
+            registry.known(), {detector.name for detector in registry.build()}
+        )
+        with self.assertRaises(ValueError):
+            registry.build(["no-such-detector"])
+
 
 if __name__ == "__main__":
     unittest.main()

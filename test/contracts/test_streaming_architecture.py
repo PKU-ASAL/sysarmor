@@ -12,7 +12,7 @@ class StreamingArchitectureContractTest(unittest.TestCase):
         package = STREAMING / "src/streaming"
         self.assertTrue(package.is_dir())
         self.assertFalse((STREAMING / "src/sysarmor_streaming").exists())
-        for name in ("jobs", "preprocessing", "engine", "detectors", "investigation", "runtime"):
+        for name in ("jobs", "preprocessing", "detection", "graph", "projection", "windows", "detectors", "investigation", "runtime"):
             self.assertTrue((package / name).is_dir(), name)
         self.assertFalse((package / "operators").exists())
         self.assertTrue((package / "detectors/registry.py").is_file())
