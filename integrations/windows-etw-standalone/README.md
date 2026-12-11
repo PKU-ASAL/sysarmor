@@ -7,16 +7,7 @@ Windows kernel ETW → sysarmor-windows-etw.exe → bounded raw JSONL files
 CyberField observer → --export --packed → gzip + SHA-256 → observation archive
 ```
 
-The collector remains an offline sensor and has no outbound network connection. This checkout also contains an optional, separate SysArmor Windows Agent backend that tails the collector's JSONL and forwards normalized events through the existing Manager protocols; see `../windows-managed/`. The managed Agent does not add network behavior to the collector.
-
-## Optional managed Agent path
-
-```text
-Windows kernel ETW → collector JSONL → SysArmor Agent windows-etw backend
-                                      → normalized telemetry → SysArmor Manager
-```
-
-The standalone CyberField archive path remains available: CyberField retrieves packed JSONL exports through guest execution. Both paths can read the same bounded local segments. The managed Agent is a separate Windows service and uses Manager enrollment, control, health, and telemetry protocols.
+The current SysArmor main branch still uses Tetragon for its Linux endpoint sensor. It does not provide a Windows ETW sensor backend or the former `export-local` command. This collector therefore owns only Windows ETW capture and bounded raw export; it does not claim that events enter SysArmor's normalized event store or detection pipeline.
 
 ## Build and package
 
