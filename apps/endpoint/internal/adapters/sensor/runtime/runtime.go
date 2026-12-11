@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"sync/atomic"
@@ -22,11 +23,17 @@ type Runtime interface {
 type Manager struct {
 	sensor contract.Sensor
 
-	mu         sync.Mutex
-	intent     contract.CollectionIntent
-	applied    bool
-	cancel     context.CancelFunc
-	eventsSeen atomic.Uint64
+	mu           sync.Mutex
+	intent       contract.CollectionIntent
+	applied      bool
+	subscription *subscription
+	eventsSeen   atomic.Uint64
+}
+
+type subscription struct {
+	cancel context.CancelFunc
+	done   chan struct{}
+	err    error
 }
 
 func New(sensor contract.Sensor) *Manager {
@@ -68,42 +75,67 @@ func (m *Manager) Subscribe(ctx context.Context) (<-chan contract.EventEnvelope,
 		m.mu.Unlock()
 		return nil, fmt.Errorf("collection intent has not been applied")
 	}
+	if m.subscription != nil {
+		select {
+		case <-m.subscription.done:
+		default:
+			m.mu.Unlock()
+			return nil, fmt.Errorf("sensor subscription is still active or cleaning up")
+		}
+	}
 	intent := m.intent
 	subCtx, cancel := context.WithCancel(ctx)
-	m.cancel = cancel
+	sub := &subscription{cancel: cancel, done: make(chan struct{})}
+	m.subscription = sub
 	m.mu.Unlock()
 
 	in, err := m.sensor.Subscribe(subCtx, intent)
 	if err != nil {
 		cancel()
-		return nil, err
+		sub.err = errors.Join(err, m.cleanupError())
+		close(sub.done)
+		return nil, sub.err
 	}
 	out := make(chan contract.EventEnvelope)
-	go func() {
-		defer close(out)
-		for {
+	go m.forwardSubscription(subCtx, sub, in, out)
+	return out, nil
+}
+
+func (m *Manager) forwardSubscription(subCtx context.Context, sub *subscription, in <-chan contract.EventEnvelope, out chan<- contract.EventEnvelope) {
+	defer close(out)
+	defer func() {
+		sub.err = m.cleanupError()
+		sub.cancel()
+		close(sub.done)
+	}()
+	for {
+		select {
+		case <-subCtx.Done():
+			drainEventStream(in)
+			return
+		case ev, ok := <-in:
+			if !ok {
+				return
+			}
+			if ev.ReceivedAt.IsZero() {
+				ev.ReceivedAt = time.Now().UTC()
+			}
+			m.eventsSeen.Add(1)
 			select {
+			case out <- ev:
 			case <-subCtx.Done():
 				drainEventStream(in)
 				return
-			case ev, ok := <-in:
-				if !ok {
-					return
-				}
-				if ev.ReceivedAt.IsZero() {
-					ev.ReceivedAt = time.Now().UTC()
-				}
-				m.eventsSeen.Add(1)
-				select {
-				case out <- ev:
-				case <-subCtx.Done():
-					drainEventStream(in)
-					return
-				}
 			}
 		}
-	}()
-	return out, nil
+	}
+}
+
+func (m *Manager) cleanupError() error {
+	if reporter, ok := m.sensor.(interface{ CleanupError() error }); ok {
+		return reporter.CleanupError()
+	}
+	return nil
 }
 
 func drainEventStream(events <-chan contract.EventEnvelope) {
@@ -134,16 +166,21 @@ func (m *Manager) Health(ctx context.Context) (contract.Health, error) {
 
 func (m *Manager) Stop(ctx context.Context) error {
 	m.mu.Lock()
-	cancel := m.cancel
-	m.cancel = nil
+	sub := m.subscription
 	m.mu.Unlock()
-	if cancel != nil {
-		cancel()
+	if sub == nil {
+		return nil
+	}
+	sub.cancel()
+	select {
+	case <-sub.done:
+		return sub.err
+	default:
 	}
 	select {
+	case <-sub.done:
+		return sub.err
 	case <-ctx.Done():
 		return ctx.Err()
-	default:
-		return nil
 	}
 }

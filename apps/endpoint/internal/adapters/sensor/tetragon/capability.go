@@ -225,6 +225,12 @@ func pushedDownSelectorsForFilter(filter contract.CollectionBehaviorFilter) []co
 		if len(filter.SocketFamilies) > 0 {
 			add("socket.family", "selectors.matchArgs[index=1,operator=Family]")
 		}
+		if len(filter.SocketAddrs) > 0 {
+			add("socket.addr", "selectors.matchArgs[index=1,operator=SAddr]")
+		}
+		if len(filter.SocketPorts) > 0 {
+			add("socket.port", "selectors.matchArgs[index=1,operator=SPort]")
+		}
 	case domainevent.BehaviorFileOpen, domainevent.BehaviorFileRead, domainevent.BehaviorFileWrite, domainevent.BehaviorFileChmod:
 		if len(filter.BinaryPrefixes) > 0 {
 			add("process.binary_prefix", "selectors.matchBinaries[operator=Prefix]")
@@ -278,27 +284,7 @@ func hasNamespacePushdown(intent contract.CollectionIntent) bool {
 }
 
 func agentSideSelectorsForFilter(filter contract.CollectionBehaviorFilter) []contract.CollectionSelectorReport {
-	behavior := domainevent.NormalizeBehavior(filter.Behavior)
-	if behavior != domainevent.BehaviorNetworkConnect {
-		return nil
-	}
-	var out []contract.CollectionSelectorReport
-	add := func(selector, reason string) {
-		out = append(out, contract.CollectionSelectorReport{
-			Behavior: behavior,
-			Selector: selector,
-			Status:   "agent_side",
-			Location: "agent",
-			Reason:   reason,
-		})
-	}
-	if len(filter.SocketAddrs) > 0 {
-		add("socket.addr", "destination address IOC is enforced after Tetragon emission until sockaddr destination pushdown is verified")
-	}
-	if len(filter.SocketPorts) > 0 {
-		add("socket.port", "destination port IOC is enforced after Tetragon emission until sockaddr destination pushdown is verified")
-	}
-	return out
+	return nil
 }
 
 func unsupportedSelectorsForFilter(filter contract.CollectionBehaviorFilter) []contract.CollectionSelectorReport {
