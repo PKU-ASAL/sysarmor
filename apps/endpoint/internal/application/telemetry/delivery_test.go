@@ -110,19 +110,33 @@ func TestDeliveryRunStopsBeforeReadingCanceledContext(t *testing.T) {
 	}
 }
 
+func TestDeliveryReadsAfterCommittedCheckpoint(t *testing.T) {
+	want := domaintelemetry.Position{SegmentID: 7, RecordOffset: 8192, BatchSequence: 42, BatchID: "acked"}
+	spool := &spoolFake{checkpoint: want}
+	if err := NewDelivery(spool, &senderFake{}).DeliverAvailable(t.Context(), DeliveryScope{EnrollmentEpoch: "epoch-a"}); err != nil {
+		t.Fatal(err)
+	}
+	if spool.after != want {
+		t.Fatalf("read after position = %+v, want %+v", spool.after, want)
+	}
+}
+
 type spoolFake struct {
-	batches []domaintelemetry.StoredBatch
-	saved   []domaintelemetry.Position
-	from    uint64
-	reads   int
+	batches    []domaintelemetry.StoredBatch
+	saved      []domaintelemetry.Position
+	checkpoint domaintelemetry.Position
+	after      domaintelemetry.Position
+	from       uint64
+	reads      int
 }
 
 func (s *spoolFake) Checkpoint(context.Context, string) (domaintelemetry.Position, error) {
-	return domaintelemetry.Position{}, nil
+	return s.checkpoint, nil
 }
 
-func (s *spoolFake) Read(_ context.Context, _ string, from uint64, _ int) ([]domaintelemetry.StoredBatch, error) {
+func (s *spoolFake) Read(_ context.Context, _ string, from uint64, after domaintelemetry.Position, _ int) ([]domaintelemetry.StoredBatch, error) {
 	s.from = from
+	s.after = after
 	s.reads++
 	return s.batches, nil
 }

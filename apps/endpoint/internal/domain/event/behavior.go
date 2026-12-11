@@ -11,6 +11,7 @@ const (
 	BehaviorFileWrite      = "file.write"
 	BehaviorFileChmod      = "file.chmod"
 	BehaviorNetworkConnect = "network.connect"
+	BehaviorNetworkAccept  = "network.accept"
 )
 
 func NormalizeBehavior(value string) string {

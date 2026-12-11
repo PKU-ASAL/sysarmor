@@ -6,7 +6,6 @@ conclusion signals.
 """
 
 from __future__ import annotations
-import sys
 
 from dataclasses import dataclass
 
@@ -29,11 +28,6 @@ from streaming.graph.index import (
 from streaming.graph.identity import signal_digest
 from streaming.detectors.shortest_path import connecting_evidence
 
-
-
-def _diag_write(msg):
-    with open("/tmp/flink-diag.log", "a") as f:
-        f.write(msg)
 
 @dataclass(frozen=True)
 class RuleMatch:

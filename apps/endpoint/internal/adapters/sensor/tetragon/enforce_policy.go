@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"net/netip"
+	"path"
 	"strconv"
 	"strings"
 	"time"
@@ -103,6 +105,16 @@ func buildKillProcessPolicy(args json.RawMessage, commandID string, scopes []con
 	if len(artifacts) == 0 && len(names) == 0 {
 		return nil, fmt.Errorf("kill_process requires process_names or artifact_paths")
 	}
+	if err := validateMatchPaths("artifact_paths", artifacts); err != nil {
+		return nil, err
+	}
+	// Artifact mode ignores process_names, so only validate them when they are
+	// the matcher that will be emitted.
+	if len(artifacts) == 0 {
+		if err := validateMatchPaths("process_names", names); err != nil {
+			return nil, err
+		}
+	}
 	var out bytes.Buffer
 	out.WriteString("apiVersion: cilium.io/v1alpha1\n")
 	out.WriteString("kind: TracingPolicy\n")
@@ -186,6 +198,11 @@ func buildNetworkBlockPolicy(args json.RawMessage, commandID string, scopes []co
 	if len(ips) == 0 {
 		return nil, fmt.Errorf("isolate_host_network requires block_ips")
 	}
+	validated, err := validateBlockIPs(ips)
+	if err != nil {
+		return nil, err
+	}
+	ips = validated
 	var out bytes.Buffer
 	out.WriteString("apiVersion: cilium.io/v1alpha1\n")
 	out.WriteString("kind: TracingPolicy\n")
@@ -211,6 +228,62 @@ func buildNetworkBlockPolicy(args json.RawMessage, commandID string, scopes []co
 	out.WriteString("      matchActions:\n")
 	out.WriteString("      - action: Sigkill\n")
 	return out.Bytes(), nil
+}
+
+// protectedMatchPrefixes are paths a Prefix matcher must never target: a
+// policy matching any of them SIGKILLs unrelated host processes (or the
+// remediation path itself) instead of the intended binary.
+var protectedMatchPrefixes = []string{
+	"/", "/bin", "/sbin", "/lib", "/lib64", "/usr", "/usr/bin", "/usr/sbin",
+	"/usr/lib", "/usr/local", "/usr/local/bin", "/etc", "/proc", "/sys", "/dev", "/tmp",
+}
+
+// validateMatchPaths rejects Prefix matchers that are too broad to be an
+// intended target: relative names, directory-only paths, very short binaries,
+// and protected system prefixes.
+func validateMatchPaths(field string, values []string) error {
+	for _, value := range values {
+		if !path.IsAbs(value) {
+			return fmt.Errorf("%s entry %q must be an absolute path", field, value)
+		}
+		cleaned := path.Clean(value)
+		if cleaned != value || strings.HasSuffix(value, "/") {
+			return fmt.Errorf("%s entry %q must be a clean file path", field, value)
+		}
+		for _, protected := range protectedMatchPrefixes {
+			if cleaned == protected {
+				return fmt.Errorf("%s entry %q targets a protected system path", field, value)
+			}
+		}
+	}
+	return nil
+}
+
+// validateBlockIPs parses every block_ips entry and rejects values that would
+// cut the host off from everything (default routes, loopback, link-local).
+func validateBlockIPs(values []string) ([]string, error) {
+	result := make([]string, 0, len(values))
+	for _, value := range values {
+		if prefix, err := netip.ParsePrefix(value); err == nil {
+			if prefix.Bits() == 0 {
+				return nil, fmt.Errorf("block_ips entry %q covers every address", value)
+			}
+			if prefix.Addr().IsLoopback() || prefix.Addr().IsUnspecified() || prefix.Addr().IsLinkLocalUnicast() {
+				return nil, fmt.Errorf("block_ips entry %q targets a protected local address", value)
+			}
+			result = append(result, prefix.Masked().String())
+			continue
+		}
+		addr, err := netip.ParseAddr(value)
+		if err != nil {
+			return nil, fmt.Errorf("block_ips entry %q is not an IP address or CIDR prefix", value)
+		}
+		if addr.IsLoopback() || addr.IsUnspecified() || addr.IsMulticast() || addr.IsLinkLocalUnicast() {
+			return nil, fmt.Errorf("block_ips entry %q targets a protected local address", value)
+		}
+		result = append(result, addr.String())
+	}
+	return result, nil
 }
 
 func cleanStrings(values []string) []string {

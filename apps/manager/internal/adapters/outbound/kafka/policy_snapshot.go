@@ -18,6 +18,7 @@ const PolicySnapshotTopic = "sysarmor.control.policy.endpoint.published.v1"
 var knownDetectors = map[string]struct{}{
 	"rule-correlation-v1": {},
 	"nodlink":             {},
+	"velox":               {},
 }
 
 const retiredEvidenceProvider = "provenance-shortest-path-v1"

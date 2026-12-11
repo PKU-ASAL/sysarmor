@@ -7,7 +7,7 @@ func defaults() Config {
 		Local: LocalConfig{
 			StatePath: "/var/lib/sysarmor/agent",
 			Storage:   LocalStorageConfig{MaxBytes: 10 << 30, MinFreeBytes: 2 << 30, SegmentSize: 64 << 20, SignalMaxCount: 100_000},
-			Export:    LocalExportConfig{RetryInitial: time.Second, RetryMax: 30 * time.Second, RequestTimeout: 10 * time.Second, MaxInflight: 1, WireCompression: "none"},
+			Export:    LocalExportConfig{RetryInitial: time.Second, RetryMax: 30 * time.Second, RequestTimeout: 10 * time.Second, MaxInflight: 1, QueueCapacityBatches: 64, WireCompression: "none"},
 		},
 		Control:   ControlConfig{SocketPath: "/run/sysarmor/agent/control.sock"},
 		Runtime:   RuntimeConfig{FeatureFlags: RuntimeFeatureFlags{MatcherStrategy: "linear"}},

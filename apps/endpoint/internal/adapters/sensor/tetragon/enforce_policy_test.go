@@ -201,3 +201,27 @@ func TestBuildKillProcessPolicyNamesByMode(t *testing.T) {
 		t.Errorf("prefix-mode policy must carry the prefix name: %s", prefixPolicy)
 	}
 }
+
+func TestKillProcessRejectsProtectedOrRelativeMatchers(t *testing.T) {
+	scopes := []contract.NamespaceSelector{{Namespace: "Pid", Values: []string{"4026535148"}}}
+	for _, value := range []string{"/", "/bin", "/usr/bin", "/proc", "sh", "./sh"} {
+		args, _ := json.Marshal(map[string]any{"process_names": []string{value}})
+		if _, err := buildKillProcessPolicy(args, "test-cmd", scopes, "abcdef1234567890"); err == nil {
+			t.Errorf("process_names %q must be rejected", value)
+		}
+	}
+}
+
+func TestNetworkBlockRejectsUnboundedOrLocalAddresses(t *testing.T) {
+	scopes := []contract.NamespaceSelector{{Namespace: "Pid", Values: []string{"4026534598"}}}
+	for _, value := range []string{"0.0.0.0/0", "::/0", "127.0.0.1", "::1", "not-an-ip"} {
+		args, _ := json.Marshal(map[string]any{"block_ips": []string{value}})
+		if _, err := buildNetworkBlockPolicy(args, "test-cmd", scopes); err == nil {
+			t.Errorf("block_ips %q must be rejected", value)
+		}
+	}
+	args, _ := json.Marshal(map[string]any{"block_ips": []string{"10.0.0.5", "198.51.100.0/24"}})
+	if _, err := buildNetworkBlockPolicy(args, "test-cmd", scopes); err != nil {
+		t.Fatalf("valid block_ips rejected: %v", err)
+	}
+}

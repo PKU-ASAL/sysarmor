@@ -83,8 +83,8 @@ class PrepareModelTest(unittest.TestCase):
             calibration = write_profiles(root / "calibration.ndjson", "cal")
             config = TrainingConfig(dimension=4, hidden_dimension=3, latent_dimension=2,
                                     bucket_count=16, epochs=20, seed=7, target_rate=0.25)
-            first = prepare(training, calibration, root / "first.json", 0.25, config)
-            second = prepare(training, calibration, root / "second.json", 0.25, config)
+            first = prepare(training, calibration, root / "first.json", 0.25, config=config)
+            second = prepare(training, calibration, root / "second.json", 0.25, config=config)
             self.assertEqual(first, second)
             self.assertEqual((root / "first.json").read_bytes(), (root / "second.json").read_bytes())
             self.assertLessEqual(first["calibration_candidate_rate"], 0.25)

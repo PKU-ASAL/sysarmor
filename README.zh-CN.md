@@ -46,6 +46,31 @@ Signal，为每个 Campaign 输出带证据子图的独立 Finding。详见[Dete
 
 云侧同时输出逐 Detector 耗时、`graph_rebuild_calls` 和路径缓存指标；性能复盘见[检测性能复盘](docs/guides/detection-performance-review.md)。
 
+### 核心组件
+
+| 组件 | 职责 |
+|---|---|
+| Agent | 端点采集、检测和有界本地状态；默认 standalone |
+| Gateway | mTLS 身份校验、`DataBatch` 接入、双向控制流 |
+| Kafka | 接入与流式分析之间的可靠交接 |
+| Flink（Normalize / Detection / Projection） | 标准化、有状态关联、确定性投影 |
+| OpenSearch | Event / Signal / Evidence / Incident 查询投影 |
+| Manager | 注册、策略、响应、查询和审计 API |
+| PostgreSQL | 控制面状态（身份、策略、注册、审计） |
+| Redis | Gateway 短期连接状态 |
+| Web Console（BFF） | 会话认证的 UI，代理到 Manager |
+
+## 系统要求
+
+- **架构：** 仅支持 x86_64（amd64）。当前不支持 aarch64/arm64，因为托管的 Tetragon sensor 只提供 amd64 bundle（`deployments/sensors/tetragon/bundle.env` 中 `TETRAGON_ARCH=amd64`）；Go 二进制也仅发布 `linux-amd64`。
+- **操作系统：** Linux；standalone Agent 安装还要求 systemd 和 root 权限。
+- **内核：** 真实 sensor 采集要求内核支持 BTF（`/sys/kernel/btf/vmlinux`）和 eBPF（`/sys/fs/bpf`）。
+- **工具链：** Go 1.26+、`make`、`curl`、OpenSSL。
+- **平台（可选）：** Docker 和 Docker Compose；`make deploy` 还要求设置 `SYSARMOR_POSTGRES_PASSWORD` 与 `SYSARMOR_S3_SECRET_KEY` 环境变量（或 `.env` 文件）。
+- **流式分析（可选）：** Python 3.10–3.11 和 `uv`。
+
+Agent 可在端点独立运行，平台为可选组件。完整支持矩阵和前置条件见[部署指南](docs/operations/deployment.md)。
+
 ## 快速开始
 
 在使用 systemd 的 x86_64 Linux 主机上：
@@ -75,6 +100,8 @@ make test-doctor
 make test-performance DOMAIN=endpoint PROFILE=medium
 make test-help
 ```
+
+`make test-streaming` 与 `make test-nodlink-replay` 使用 `pytest` 运行 PyFlink 与 Nodlink 测试；请确保 Python 环境中有 `pytest`（streaming 项目通过 `uv` 管理 Python，但尚未把 `pytest` 声明为依赖）。
 
 Functional、Detection 和 Performance 测试回答不同问题，不应互相替代。详见[测试指南](docs/contributing/testing.md)。
 

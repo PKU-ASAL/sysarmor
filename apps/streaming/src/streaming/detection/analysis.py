@@ -1,9 +1,7 @@
 from dataclasses import dataclass, field, replace
 import logging
-import sys
 import time
 
-from packages.contracts.proto.signal.v1 import signal_pb2
 from streaming.detectors.contracts import (
     DetectorBatch,
     DetectorDelta,
@@ -21,11 +19,6 @@ from streaming.graph.state import ProvenanceGraph
 LOGGER = logging.getLogger(__name__)
 
 
-
-def _diag_write(msg):
-    with open("/tmp/flink-diag.log", "a") as f:
-        f.write(msg)
-
 @dataclass(frozen=True)
 class AnalysisResult:
     cloud_signals: tuple
@@ -41,9 +34,6 @@ def analyze(
     events, signals, policy, scorer=None, context=None, graph=None, delta=None,
     detector_states=None, window_id=0, watermark_ns=0,
 ) -> AnalysisResult:
-    if signals:
-        _sig_names = [s.name for s in signals[:3]]
-        _diag_write(f"[DIAG] analyze: events={len(events)} signals={len(signals)} names={_sig_names}\n")
     incremental = delta is not None
     delta = delta or DetectorDelta()
     view = build(events, signals, policy)
@@ -80,30 +70,7 @@ def analyze(
         states,
     )
     cloud_signals = tuple(signal for result in results for signal in result.derived_signals)
-    # WP6: 直接将 conclusion 阶段的端点信号提升到 cloud_signals，
-    # 绕过 detector 的 signal_kinds 过滤（agent 的 detector_kind 枚举值
-    # 与 detector 的 accepted_kinds 可能不匹配导致静默跳过）。
-    # 这是架构级的 pragmatic 修复：保证规则信号能到达收敛层。
-    _direct = tuple(
-        signal for signal in inputs.signals
-        if signal.stage == signal_pb2.SIGNAL_STAGE_CONCLUSION
-    )
-    if _direct:
-        _existing = {id(s) for s in cloud_signals}
-        cloud_signals = cloud_signals + tuple(s for s in _direct if id(s) not in _existing)
-        # 诊断
-        _direct_names = [s.name for s in _direct[:3]]
-        LOGGER.info("WP6: %d conclusion signals promoted to cloud_signals: %s", len(_direct), _direct_names)
     decision = decide(view, cloud_signals, policy)
-    # 诊断: 信号是否到达 analyze
-    if signals:
-        _input_names = [s.name for s in signals[:3]]
-        _derived_names = [s.name for s in cloud_signals[:3]]
-        _diag_metrics = {"input_signal_count": len(signals), "input_names": ",".join(_input_names),
-                        "derived_count": len(cloud_signals), "derived_names": ",".join(_derived_names),
-                        "decision_incident": str(decision.incident)}
-    else:
-        _diag_metrics = {"input_signal_count": 0}
     incidents = ()
     if decision.incident:
         incidents = investigate(view, results, decision, scorer)

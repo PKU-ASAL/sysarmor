@@ -117,21 +117,64 @@ class Detector(Protocol):
 
 `DetectorInputs` 是框架按 `required_inputs` 组装的只读视图——Detector 声明了什么，就只拿到什么，不暴露多余运行时状态。`NORMALIZED_EVENT` 控制 `events`，`SIGNAL` 控制 `signals`，`PROVENANCE_EDGE` 控制 `graph` 及节点/边变化；`context`、`policy`、`delta` 和该 Detector 自己的 `detector_state` 始终由框架提供。
 
-### Factory 与声明式选择
+### Detector SDK
+
+`Detector` 合同、`DetectorInputs`/`DetectionResult` 等数据结构、状态键推导和
+`DetectorRegistry` 统一由 **`detector_sdk`** 包提供
+（`apps/streaming/src/detector_sdk/`）。它只依赖生成的 protobuf 契约，不 import
+`streaming.*`、Flink、Kafka 或 OpenSearch，因此是编写新算法时唯一需要依赖的稳定面。
+SDK **不会自我注册**：裸 `import detector_sdk` 得到空注册表，由装配方决定装入什么。
+
+`streaming.detectors.contracts` 与 `streaming.detectors.registry` 保留为指向 SDK 的
+导入路径别名——它们是**同一对象**，不是第二份定义，因此既有调用方、`mock.patch`
+与子类隔离测试都不受影响。
+
+### 声明式选择
 
 启用/禁用由 **policy bundle** 声明，`DetectorRegistry` 按 name 实例化：
 
 ```python
 policy.detectors = ["rule-correlation-v1", "nodlink"]
 
-registry = DetectorRegistry.register({
-    "rule-correlation-v1": RuleCorrelationDetector,
-    "nodlink": NodlinkDetector,
-})
-detectors = registry.build(policy.detectors)   # 未知 name 当场报错（白名单）
+detectors = DetectorRegistry.build(policy.detectors)  # 未知 name 当场报错（白名单）
+```
+
+内置 Detector 的清单集中在 `streaming/detectors/catalog.py`：
+
+```python
+BUILTIN_DETECTORS = {
+    RuleCorrelationDetector.name: RuleCorrelationDetector,
+    NodlinkDetector.name: NodlinkDetector,
+}
 ```
 
 `name → constructor` 用 dict 映射（而非 PIDSMaker 的 if/elif），因为 Detector 数量会持续增长。灰度、A/B、按 tenant/scope 选择都退化为「改 policy 名单」。运行时由 `DetectorRegistry.build(policy.detectors)` 实例化；空名单才使用平台内置默认名单，未知名称立即失败。
+
+`catalog.py` 不是「只增不改」的清单：policy 省略 `detectors` 时会回落到**全部已注册
+名称**，所以向 catalog 增加一项，等于让所有未显式声明名单的 policy 都开始运行它。
+
+**新增一个 Detector 需要三步**：实现 `detector_sdk.Detector` 合同 → 在 `catalog.py`
+登记 → 在 policy 名单中启用。同时必须同步 Manager 侧
+`apps/manager/internal/adapters/outbound/kafka/policy_snapshot.go` 的 `knownDetectors`
+白名单，否则 Manager 会以「未知 Detector」为由拒绝发布 policy。
+`test/contracts/test_streaming_architecture.py` 用一致性测试锁住这两份清单。
+
+### 算法参数注入：当前决策与将来接缝
+
+Detector 构造函数当前**不接收参数**，`DetectorRegistry.build` 直接调 `constructor()`。
+这是有意为之：两个内置 Detector 都没有需要外部注入的算法参数，而唯一可配置的候选
+（Nodlink 的 Campaign 分数线与容量上限、rule-correlation 的风险分值）属于算法内部
+常量——放进运行时配置会让判定逻辑随策略漂移，破坏「同一 Policy 可重算同一结果」。
+
+将来确有**非性能调优类**的参数需求时再开启，且需同时满足：
+
+1. 出现真实的参数消费者，而非假设中的复用；
+2. Manager 有策略编写入口（API/CLI/UI），否则参数只能手改数据库；
+3. CI 具备完整 protoc 工具链，能同步生成 Go 与 Python 契约。
+
+届时走 policy 通道：字段加在 `DetectionPolicy`，签名从 `build(names)` 扩展为
+`build(names, configs=None)`，**默认零参构造行为保持不变**，因此现有 Detector 与既有
+状态键完全不受影响。Nodlink 的分数线与容量上限仍留在算法内部，不进配置通道。
 
 `signal_kinds` 是 Detector 自己声明的轻量激活条件，不是 Flink 的算法分支，也不会
 过滤传入的统一 Signal 快照。当前 rule-correlation 声明 RULE，Nodlink 声明 MODEL；
@@ -316,6 +359,9 @@ Detector 私有状态必须有明确容量、TTL 和版本；诊断必须暴露�
 - 重复输入、乱序输入和 Batch 切分不改变逻辑结果。
 - Detector 异常只产生诊断，不阻断其他算法。
 - Python 代码兼容部署端 Python 3.10。
+- 新增 Detector 已同时登记 Python `catalog.py` 与 Go `knownDetectors`，两份清单一致。
+- 未破坏 SDK 边界：`detector_sdk` 不 import `streaming.*`、Flink、Kafka、OpenSearch。
+- 未改动既有 Detector 的 name、version 与 state version（改动会静默丢弃跨窗口状态）。
 - 单元测试、Replay 和相关 managed E2E 通过。
 # 方案 B 首批运行与评测接口
 

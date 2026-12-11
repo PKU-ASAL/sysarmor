@@ -12,7 +12,7 @@ class StreamingArchitectureContractTest(unittest.TestCase):
         package = STREAMING / "src/streaming"
         self.assertTrue(package.is_dir())
         self.assertFalse((STREAMING / "src/sysarmor_streaming").exists())
-        for name in ("jobs", "preprocessing", "engine", "detectors", "investigation", "runtime"):
+        for name in ("jobs", "preprocessing", "detection", "graph", "projection", "windows", "detectors", "investigation", "runtime"):
             self.assertTrue((package / name).is_dir(), name)
         self.assertFalse((package / "operators").exists())
         self.assertTrue((package / "detectors/registry.py").is_file())
@@ -27,6 +27,63 @@ class StreamingArchitectureContractTest(unittest.TestCase):
             if forbidden.search(path.read_text(errors="ignore"))
         ]
         self.assertEqual([], violations)
+
+    def test_detector_sdk_is_a_streaming_free_package(self):
+        """The SDK is the reusable authoring surface, so it must stay a leaf.
+
+        Import lines are what matter: the SDK may *name* the streaming app in
+        prose (so a reader knows who installs the built-ins) while importing
+        nothing from it.
+        """
+        sdk_root = STREAMING / "src/detector_sdk"
+        for name in ("__init__.py", "contracts.py", "registry.py"):
+            self.assertTrue((sdk_root / name).is_file(), name)
+        forbidden = re.compile(
+            r"^\s*(?:from|import)\s+(?:streaming|pyflink|kafka|psycopg|postgres)",
+            re.MULTILINE,
+        )
+        violations = [
+            str(path.relative_to(REPO))
+            for path in sdk_root.rglob("*.py")
+            if forbidden.search(path.read_text(errors="ignore"))
+        ]
+        self.assertEqual([], violations)
+
+    def test_detector_registration_lists_agree_across_languages(self):
+        """The Python catalog and the Manager allow-list name the same set.
+
+        Both sides gate one wire-visible list: the Manager refuses to publish a
+        policy naming an unknown Detector, while streaming falls back to every
+        registered name when a policy omits the list. A drift surfaces far from
+        its cause, as a rejected policy snapshot.
+        """
+        detector_root = STREAMING / "src/streaming/detectors"
+        declared = set()
+        for path in detector_root.rglob("*.py"):
+            declared.update(
+                re.findall(
+                    r'^\s{4}name = "([^"]+)"',
+                    path.read_text(errors="ignore"),
+                    re.MULTILINE,
+                )
+            )
+
+        publisher = (
+            REPO / "apps/manager/internal/adapters/outbound/kafka/policy_snapshot.go"
+        ).read_text()
+        match = re.search(
+            r"var knownDetectors = map\[string\]struct\{\}\{(.*?)^\}",
+            publisher,
+            re.MULTILINE | re.DOTALL,
+        )
+        self.assertIsNotNone(match, "could not locate knownDetectors in the publisher")
+        known = set(re.findall(r'"([^"]+)"', match.group(1)))
+
+        self.assertEqual(known, declared)
+
+    def test_detector_sdk_is_packaged(self):
+        pyproject = (STREAMING / "pyproject.toml").read_text()
+        self.assertIn('"src/detector_sdk"', pyproject)
 
     def test_investigation_does_not_import_concrete_detectors(self):
         source = (STREAMING / "src/streaming/investigation/investigation.py").read_text()

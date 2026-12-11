@@ -1,6 +1,6 @@
 # Learning Detector Pipeline
 
-本目录实现 SysArmor `FeatureSchemaV2` Learning Detector 的离线训练、校准和推理参考实现。模型在这里离线生成，Agent 只负责加载签名 Bundle 并对 `ProcessProfile` 做端侧推理。
+本目录实现 SysArmor `FeatureSchemaV3` Learning Detector 的离线训练、校准和推理参考实现。模型在这里离线生成，Agent 只负责加载签名 Bundle 并对 `ProcessProfile` 做端侧推理。
 
 ## Pipeline
 
@@ -80,7 +80,7 @@ uv run python prepare_model.py \
 7. 在校准集上计算异常分数和 threshold；
 8. 校验模型摘要和 payload 摘要后写出 Bundle。
 
-默认配置定义在 `training.py` 的 `TrainingConfig`：embedding 维度 16、隐藏层 12、潜变量 8、80 个 epoch、固定随机种子 7。需要改变模型结构时，应同步更新 Go Agent 的推理合同和 `FeatureSchema`，不能只修改训练脚本。
+默认配置定义在 `training.py` 的 `TrainingConfig`：embedding 维度 16、隐藏层 12、潜变量 8、80 个 epoch、固定随机种子 7，以及 novelty 缩放因子 3.0。需要改变模型结构时，应同步更新 Go Agent 的推理合同和 `FeatureSchema`，不能只修改训练脚本。
 
 训练输出旁建议保存校准元数据：
 
@@ -139,14 +139,15 @@ bash test/shared/vm/sync-agent.sh
 
 ## 推理语义
 
-训练侧和 Go Agent 侧必须使用同一合同：Unicode token 化、FastText 子词、`float32` 累加、VAE mean 分支和阈值比较。Profile 分数为：
+训练侧和 Go Agent 侧必须使用同一合同：Unicode token 化、FastText 子词、`float32` 累加、VAE mean 分支和阈值比较。特征向量由 embedding 加权和拼接一维「novelty」构成——novelty 统计 Profile 的 command、file、network token 中未出现在训练词表里的数量，再乘以 Bundle 内 `novelty.scale`：
 
 ```text
-MSE = VAE 重建均方误差
+vector = embedding 加权和 ⊕ (novelty_count × novelty.scale)
+MSE = VAE 重建均方误差（在 embedding + novelty 维度上计算）
 score = log(MSE / SV)
 ```
 
-当 `score >= threshold` 时，Agent 生成 `Model Candidate`。Candidate 必须带有模型 provenance、唯一 Process subject 和至少一个触发 EventRef，随后才会进入云端 Nodlink 关联。
+novelty 维让未知/稀有 token 的异常信号不被 FastText 子词平均抹平，是检测分布外进程行为的关键特征。当 `score >= threshold` 时，Agent 生成 `Model Candidate`。Candidate 必须带有模型 provenance、唯一 Process subject 和至少一个触发 EventRef，随后才会进入云端 Nodlink 关联。
 
 ## 验证和回放
 

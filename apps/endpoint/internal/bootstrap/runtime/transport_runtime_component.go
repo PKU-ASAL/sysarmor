@@ -21,14 +21,14 @@ type transportRuntimeDependencies struct {
 }
 
 type TransportRuntime struct {
-	dependencies  transportRuntimeDependencies
-	sensor        sensorruntime.Runtime
-	bus           *telemetryadapter.Bus
-	batcher       *telemetryadapter.Batcher
-	sender        *telemetryadapter.RuntimeSender
-	startedAt     time.Time
-	scopeType     string
-	scopeSelector string
+	dependencies   transportRuntimeDependencies
+	sensor         sensorruntime.Runtime
+	bus            *telemetryadapter.Bus
+	batcher        *telemetryadapter.Batcher
+	sender         *telemetryadapter.RuntimeSender
+	startedAt      time.Time
+	scopeType      string
+	scopeSelector  string
 	responseConfig config.ResponseConfig
 }
 

@@ -28,6 +28,7 @@ class TrainingConfig:
     target_rate: float = 0.005
     dbscan_eps: float = 0.5
     dbscan_min_samples: int = 2
+    novelty_scale: float = 3.0
 
 
 class VAE(torch.nn.Module):
@@ -49,6 +50,9 @@ class VAE(torch.nn.Module):
 def train_bundle(training: list[dict[str, Any]], calibration: list[dict[str, Any]], config: TrainingConfig) -> dict[str, Any]:
     if not training or not calibration:
         raise ValueError("training and calibration profiles are required")
+    training = [profile for profile in training if str(profile.get("binary", "")).strip()]
+    if not training:
+        raise ValueError("training profiles contain no process binary")
     embedding = train_fasttext(training, config)
     rarity_maps = idf_weights(training)
     bundle = base_bundle(embedding, rarity_maps, config)
@@ -105,7 +109,7 @@ def idf_weights(profiles: list[dict[str, Any]]) -> dict[str, Any]:
 def train_vae(vectors: list[list[float]], config: TrainingConfig) -> dict[str, Any]:
     torch.manual_seed(config.seed)
     torch.use_deterministic_algorithms(True)
-    model = VAE(config.dimension, config.hidden_dimension, config.latent_dimension).cpu()
+    model = VAE(input_dimension(config), config.hidden_dimension, config.latent_dimension).cpu()
     optimizer = torch.optim.Adam(model.parameters(), lr=0.01)
     values = torch.tensor(vectors, dtype=torch.float32)
     for _ in range(config.epochs):
@@ -118,9 +122,13 @@ def train_vae(vectors: list[list[float]], config: TrainingConfig) -> dict[str, A
     return export_vae(model, config)
 
 
+def input_dimension(config: TrainingConfig) -> int:
+    return config.dimension + 1
+
+
 def export_vae(model: VAE, config: TrainingConfig) -> dict[str, Any]:
     return {
-        "input_dimension": config.dimension, "hidden_dimension": config.hidden_dimension,
+        "input_dimension": input_dimension(config), "hidden_dimension": config.hidden_dimension,
         "latent_dimension": config.latent_dimension,
         "encoder_weights": quantize(model.encoder.weight), "encoder_bias": quantize(model.encoder.bias),
         "mean_weights": quantize(model.mean.weight), "mean_bias": quantize(model.mean.bias),
@@ -158,6 +166,7 @@ def base_bundle(embedding: dict[str, Any], rarity: dict[str, Any], config: Train
             "files": [{"value": value, "weight": weight} for value, weight in rarity["files"].items()],
             "networks": [{"value": value, "weight": weight} for value, weight in rarity["networks"].items()],
         },
+        "novelty": {"scale": config.novelty_scale},
         "vae": empty_vae(config), "stability": {"default": 1.0, "processes": []},
         "threshold": 0.0, "payload_digest": "",
     }
@@ -166,7 +175,7 @@ def base_bundle(embedding: dict[str, Any], rarity: dict[str, Any], config: Train
 def empty_vae(config: TrainingConfig) -> dict[str, Any]:
     zeros = lambda count: [0.0] * count
     return {
-        "input_dimension": config.dimension, "hidden_dimension": config.hidden_dimension, "latent_dimension": config.latent_dimension,
+        "input_dimension": input_dimension(config), "hidden_dimension": config.hidden_dimension, "latent_dimension": config.latent_dimension,
         "encoder_weights": zeros(config.hidden_dimension * config.dimension), "encoder_bias": zeros(config.hidden_dimension),
         "mean_weights": zeros(config.latent_dimension * config.hidden_dimension), "mean_bias": zeros(config.latent_dimension),
         "logvar_weights": zeros(config.latent_dimension * config.hidden_dimension), "logvar_bias": zeros(config.latent_dimension),

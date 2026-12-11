@@ -22,11 +22,6 @@ from streaming.detection.retention_state import (
 )
 
 
-
-def _diag_write(msg):
-    with open("/tmp/flink-diag.log", "a") as f:
-        f.write(msg)
-
 @dataclass(frozen=True)
 class DetectionResult:
     artifacts: tuple = ()
@@ -83,13 +78,6 @@ class DetectionState:
     def process_batch(self, records, watermark_ns: int, policies: dict):
         if not records:
             return []
-        _sig_count = sum(1 for r in records if r.WhichOneof("payload") == "signal")
-        if _sig_count:
-            _sig_names = [r.signal.name for r in records if r.WhichOneof("payload") == "signal"][:3]
-            _diag_write(f"[DIAG] process_batch: {len(records)} records, {_sig_count} signals, sig_names={_sig_names}\n")
-        _sig_count = sum(1 for r in records if r.WhichOneof("payload") == "signal")
-        if _sig_count:
-            _diag_write(f"[DIAG] process_batch: {len(records)} records, {_sig_count} signals, sig_names={[r.signal.name for r in records if r.WhichOneof('payload')=='signal'][:3]}\n")
         validation = [self._validate_record(record, watermark_ns, policies) for record in records]
         failures = [result for result in validation if result is not None and result.failure]
         if failures:
@@ -108,11 +96,7 @@ class DetectionState:
         last = accepted[-1]
         scope = self._scopes[last.context.analysis_scope_key]
         delta = scope.pending_delta.merged(self._batch_delta(accepted, changes))
-        _sa = self._should_analyze(scope, delta)
-        if scope.signal_snapshot:
-            _snap_names = [s.name for s in scope.signal_snapshot[:3]]
-            _diag_write(f"[DIAG] should_analyze={_sa} signals={len(scope.signal_snapshot)} sig_names={_snap_names}\n")
-        if not _sa:
+        if not self._should_analyze(scope, delta):
             if DetectorRegistry.affected_by(delta.changed_inputs):
                 scope.pending_delta = DetectorDelta(graph_rebuilt=True)
             return [*deferred, *self._measured_results(accepted, changes, apply_ms, graph_rebuild_calls)]

@@ -23,7 +23,7 @@ type TelemetryContextProvider interface {
 
 type TelemetrySpool interface {
 	Checkpoint(context.Context, string) (domaintelemetry.Position, error)
-	Read(context.Context, string, uint64, int) ([]domaintelemetry.StoredBatch, error)
+	Read(context.Context, string, uint64, domaintelemetry.Position, int) ([]domaintelemetry.StoredBatch, error)
 	SaveCheckpoint(context.Context, string, domaintelemetry.Position) error
 }
 

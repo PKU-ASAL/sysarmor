@@ -33,7 +33,7 @@ func NewDetector(bundle Bundle) (*Detector, error) {
 		return nil, err
 	}
 	cloned := cloneBundle(bundle)
-	return &Detector{bundle: cloned, embedding: compileEmbedding(cloned.Embedding), emitted: make(map[string]emissionState)}, nil
+	return &Detector{bundle: cloned, embedding: compileEmbedding(cloned.Embedding, cloned.Novelty.Scale), emitted: make(map[string]emissionState)}, nil
 }
 
 func (detector *Detector) Score(profile domainprocess.Snapshot) float32 {
@@ -41,10 +41,28 @@ func (detector *Detector) Score(profile domainprocess.Snapshot) float32 {
 		return 0
 	}
 	vector := processVector(profileFeatures(profile, detector.bundle.Rarity), detector.embedding)
+	if detector.bundle.FeatureSchema == FeatureSchemaV4 {
+		return behaviorScore(profile, vector, detector.bundle)
+	}
 	reconstruction := reconstruct(vector, detector.bundle.VAE)
 	errorValue := reconstructionError(vector, reconstruction)
 	stability := lookupWeight(processName(profile.Binary), detector.bundle.Stability.Processes, detector.bundle.Stability.Default)
 	return float32(math.Log(math.Max(float64(errorValue/stability), 1e-12)))
+}
+
+func behaviorScore(profile domainprocess.Snapshot, vector []float32, bundle Bundle) float32 {
+	total := 0
+	for _, name := range bundle.BehaviorVocab {
+		total += int(profile.BehaviorCounts[name])
+	}
+	if total <= 0 {
+		return 0
+	}
+	target := make([]float32, len(bundle.BehaviorVocab))
+	for index, name := range bundle.BehaviorVocab {
+		target[index] = float32(profile.BehaviorCounts[name]) / float32(total)
+	}
+	return crossEntropy(target, behaviorLogits(vector, bundle.Velox))
 }
 
 func (detector *Detector) Process(profile domainprocess.Snapshot) []*domaindetection.Signal {

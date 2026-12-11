@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -13,6 +14,23 @@ func TestIncompleteTailHandlingDoesNotSwallowReadFailure(t *testing.T) {
 	cause := errors.New("read failure")
 	if _, err := handleIncompleteTail(nil, 0, tailIgnore, nil, cause); !errors.Is(err, cause) {
 		t.Fatalf("tailIgnore error = %v, want %v", err, cause)
+	}
+}
+
+func TestOpenSegmentReaderAllowsRenameDuringTailRead(t *testing.T) {
+	directory := t.TempDir()
+	openPath := filepath.Join(directory, "0000000000000001.open")
+	sealedPath := filepath.Join(directory, "0000000000000001.seg")
+	if err := os.WriteFile(openPath, []byte("segment"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	file, err := openSegmentReadFile(openPath, os.O_RDONLY, tailIgnore)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	if err := os.Rename(openPath, sealedPath); err != nil {
+		t.Fatalf("rename segment while reader is open: %v", err)
 	}
 }
 
@@ -46,6 +64,35 @@ func TestSegmentAppendRotateAndReadRoundTrip(t *testing.T) {
 	}
 	if len(batches) != 3 || batches[0].Batch.GetHeader().GetBatchId() != "batch-1" || batches[2].Batch.GetHeader().GetBatchId() != "batch-3" {
 		t.Fatalf("batches=%+v", batches)
+	}
+}
+
+func TestReadBatchesContinuesAfterCheckpointBeyondFirstPage(t *testing.T) {
+	root := t.TempDir()
+	store := openStore(t, root)
+	defer store.Close()
+	for i := 1; i <= 1105; i++ {
+		batch := &dataplanev1.DataBatch{SchemaVersion: "v1", Header: &dataplanev1.BatchHeader{
+			BatchId: fmt.Sprintf("page-%04d", i), EventSeqStart: uint64(i), EventSeqEnd: uint64(i),
+		}}
+		if _, err := store.AppendBatch(t.Context(), batch); err != nil {
+			t.Fatal(err)
+		}
+	}
+	firstPage, err := store.ReadBatches(t.Context(), ReadOptions{Limit: 1000})
+	if err != nil || len(firstPage) != 1000 {
+		t.Fatalf("first page length=%d err=%v", len(firstPage), err)
+	}
+	checkpoint := firstPage[len(firstPage)-1].Position
+	secondPage, err := store.ReadBatches(t.Context(), ReadOptions{Limit: 1000, AfterPosition: &checkpoint})
+	if err != nil || len(secondPage) != 105 {
+		t.Fatalf("second page length=%d err=%v", len(secondPage), err)
+	}
+	if got := secondPage[0].Batch.GetHeader().GetBatchId(); got != "page-1001" {
+		t.Fatalf("second page starts with %q, want page-1001", got)
+	}
+	if got := secondPage[len(secondPage)-1].Batch.GetHeader().GetBatchId(); got != "page-1105" {
+		t.Fatalf("second page ends with %q, want page-1105", got)
 	}
 }
 
@@ -147,57 +194,4 @@ func TestRecoveryContinuesExistingOpenSegment(t *testing.T) {
 
 func testBatch(sequence uint64) *dataplanev1.DataBatch {
 	return &dataplanev1.DataBatch{SchemaVersion: "v1", Header: &dataplanev1.BatchHeader{BatchId: "batch-" + string(rune('0'+sequence)), EventSeqStart: sequence, EventSeqEnd: sequence}}
-}
-
-func TestReadBatchesSeeksPastDeliveredBacklog(t *testing.T) {
-	root := t.TempDir()
-	store, err := Open(t.Context(), Options{RootDir: root, SegmentSize: 180})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for sequence := uint64(1); sequence <= 9; sequence++ {
-		batch := testBatch(sequence)
-		batch.Header.EnrollmentEpoch = "epoch-1"
-		if _, err := store.AppendBatch(t.Context(), batch); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := store.Seal(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	if err := store.Close(); err != nil {
-		t.Fatal(err)
-	}
-
-	// Deliver the first six batches: the checkpoint lands in the third
-	// segment, far beyond a two-batch read window. The pre-fix full rescan
-	// would keep returning the two oldest batches forever and stall delivery.
-	store = openStore(t, root)
-	defer store.Close()
-	read, err := store.ReadBatches(t.Context(), ReadOptions{Limit: 2, EnrollmentEpoch: "epoch-1"})
-	if err != nil || len(read) != 2 {
-		t.Fatalf("first read batches=%d err=%v", len(read), err)
-	}
-	if err := store.SaveCheckpoint(t.Context(), "epoch-1", Checkpoint{
-		SegmentID:    read[1].Position.SegmentID,
-		RecordOffset: read[1].Position.RecordOffset,
-		LastBatchID:  read[1].Position.BatchID,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	next, err := store.ReadBatches(t.Context(), ReadOptions{Limit: 2, EnrollmentEpoch: "epoch-1"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(next) != 2 || next[0].Position.BatchID != "batch-3" || next[1].Position.BatchID != "batch-4" {
-		t.Fatalf("seeked batches=%+v", next)
-	}
-	// A checkpoint at the tail segment yields nothing left to deliver.
-	if err := store.SaveCheckpoint(t.Context(), "epoch-1", Checkpoint{SegmentID: 9, RecordOffset: 32, LastBatchID: "batch-9"}); err != nil {
-		t.Fatal(err)
-	}
-	rest, err := store.ReadBatches(t.Context(), ReadOptions{Limit: 2, EnrollmentEpoch: "epoch-1"})
-	if err != nil || len(rest) != 0 {
-		t.Fatalf("final batches=%d err=%v", len(rest), err)
-	}
 }

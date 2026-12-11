@@ -103,7 +103,17 @@ class IncidentConsumer:
                     if self._stop.is_set():
                         break
                     touch_heartbeat()
-                    self._process_record(record.value)
+                    if not self._process_record(record.value):
+                        # Do not commit past an incident we failed to handle:
+                        # leaving the offset uncommitted replays it on restart
+                        # instead of dropping it silently.
+                        logger.error(
+                            "stopping consumer after unhandled incident at offset %s/%s",
+                            record.topic, record.offset,
+                        )
+                        self._stop.set()
+                        consumer.close()
+                        return
                     self._commit(consumer)
         consumer.close()
         logger.info("Kafka consumer closed")
@@ -118,17 +128,21 @@ class IncidentConsumer:
         except Exception as exc:
             logger.warning("kafka commit after incident failed: %s", exc)
 
-    def _process_record(self, raw: bytes) -> None:
-        """Deserialize AnalysisArtifact and dispatch Incident payloads."""
+    def _process_record(self, raw: bytes) -> bool:
+        """Deserialize AnalysisArtifact and dispatch Incident payloads.
+
+        Returns False when the incident callback failed; the caller must not
+        commit that offset so the incident is redelivered rather than lost.
+        """
         try:
             artifact = streaming_pb2.AnalysisArtifact()
             artifact.ParseFromString(raw)
         except Exception as exc:
             logger.warning("failed to parse AnalysisArtifact (%d bytes): %s", len(raw), exc)
-            return
+            return True
         payload_type = artifact.WhichOneof("payload")
         if payload_type != "incident":
-            return
+            return True
         incident = artifact.incident
         incident_dict = MessageToDict(
             incident,
@@ -140,3 +154,5 @@ class IncidentConsumer:
             self._callback(incident_dict)
         except Exception as exc:
             logger.error("callback failed for incident %s: %s", incident_dict.get("id", ""), exc)
+            return False
+        return True

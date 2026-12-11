@@ -22,6 +22,9 @@ func TestRulepackV3Semantics(t *testing.T) {
 	root := repoRoot(t)
 	dir := filepath.Join(root, "deploy", "content-v3")
 	keyPath := filepath.Join(root, "deploy", "security", "agent-plane-mtls", "runtime", "content-signing-key.pem")
+	if _, err := os.Stat(keyPath); err != nil {
+		t.Skipf("content signing key is generated locally and not tracked: %v", err)
+	}
 
 	store, err := agentcontent.OpenLayered(agentcontent.Options{
 		DefaultDir: dir,
@@ -95,7 +98,7 @@ func TestRulepackV3Semantics(t *testing.T) {
 func execEvent(binary, parentBinary string) domainevent.Event {
 	return domainevent.Event{
 		ID: "evt-exec", SubjectPresent: true, Behavior: "process.exec",
-		Subject: domainevent.Process{StableID: "proc-child", Binary: binary, PID: 4242},
+		Subject:        domainevent.Process{StableID: "proc-child", Binary: binary, PID: 4242},
 		ParentStableID: "proc-parent", ParentBinary: parentBinary,
 		LineageID: "lineage-1",
 	}
@@ -104,8 +107,8 @@ func execEvent(binary, parentBinary string) domainevent.Event {
 func writeEvent(binary, path string) domainevent.Event {
 	return domainevent.Event{
 		ID: "evt-write", SubjectPresent: true, Behavior: "file.write",
-		Subject: domainevent.Process{StableID: "proc-w", Binary: binary, PID: 4243},
-		Object:  domainevent.Object{Kind: "file", FilePath: path},
+		Subject:   domainevent.Process{StableID: "proc-w", Binary: binary, PID: 4243},
+		Object:    domainevent.Object{Kind: "file", FilePath: path},
 		LineageID: "lineage-2",
 	}
 }

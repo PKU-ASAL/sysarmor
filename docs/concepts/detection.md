@@ -95,6 +95,10 @@ Evidence Provider，由结论型 Detector 组合进自己的 Finding。
 
 ## 四、Detector SDK 对象
 
+这些对象的实现位于 `apps/streaming/src/detector_sdk/`。该包只依赖生成的 protobuf
+契约，不依赖 Flink、Kafka、OpenSearch 或 `streaming` 应用代码，是编写云端算法时的
+稳定依赖面；算法清单与应用装配留在应用侧，见[Detector 开发指南](../guides/detector-development.md)。
+
 ### Detector
 
 Detector 是纯算法组件，声明输入、状态和版本，读取标准事实并返回 DetectionResult。
@@ -222,4 +226,5 @@ ISG（Information Subgraph）是 Nodlink 当前 Campaign 选中的节点和边�
 - Incident 的 first_seen/last_seen/revision 稳定 upsert 仍需完善；
 - Nodlink 的 HAS、Grubbs 和完整 IV 论文增强仍未实现；
 - Evidence pullback 仍是控制链路，尚未回拉真实原始材料；
-- Detector SDK 尚未提取为独立可复用包。
+- Detector SDK 已可作为独立包导入，但仍位于 streaming 应用内且只有单一消费者；
+  出现第二个真实消费者后再迁入仓库级 `packages/`。

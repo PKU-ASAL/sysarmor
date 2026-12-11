@@ -1,4 +1,4 @@
-"""Deterministic FeatureSchemaV2 inference matching the Go Agent."""
+"""Deterministic FeatureSchemaV3 inference matching the Go Agent."""
 
 from __future__ import annotations
 
@@ -16,6 +16,9 @@ def natural_tokens(value: str) -> list[str]:
 
 def profile_vector(profile: dict[str, Any], bundle: dict[str, Any]) -> list[float]:
     rarity = bundle["rarity"]
+    embedding = bundle["embedding"]
+    novelty_scale = float(bundle.get("novelty", {}).get("scale", 0.0))
+    known = {item["token"] for item in embedding["tokens"]}
     resources: list[tuple[list[str], float]] = []
     for path in profile.get("files", []):
         resources.append((natural_tokens(path), lookup_weight(path, rarity["files"], rarity["default_file"])))
@@ -26,10 +29,13 @@ def profile_vector(profile: dict[str, Any], bundle: dict[str, Any]) -> list[floa
         command_weight = float32(float32_sum(weight for _, weight in resources) / len(resources))
     command = " ".join([profile.get("binary", ""), *profile.get("argv", [])])
     features = [(natural_tokens(command), command_weight), *resources]
-    result = [0.0] * bundle["embedding"]["dimension"]
+    result = [0.0] * embedding["dimension"]
+    novelty_count = 0
     for tokens, weight in features:
-        vector = sentence_vector(tokens, bundle["embedding"])
+        novelty_count += sum(1 for token in tokens if token not in known)
+        vector = sentence_vector(tokens, embedding)
         result = [float32(current + float32(value * weight)) for current, value in zip(result, vector)]
+    result.append(float32(novelty_count * novelty_scale))
     return result
 
 
@@ -75,6 +81,37 @@ def reconstruct(vector: list[float], vae: dict[str, Any]) -> list[float]:
     mean = dense(hidden, vae["mean_weights"], vae["mean_bias"], vae["latent_dimension"], False)
     decoded = dense(mean, vae["decoder_weights"], vae["decoder_bias"], vae["hidden_dimension"], True)
     return dense(decoded, vae["output_weights"], vae["output_bias"], vae["input_dimension"], False)
+
+
+def score_profile_velox(profile: dict[str, Any], bundle: dict[str, Any]) -> float:
+    vector = profile_vector(profile, bundle)
+    vocab = bundle["behavior_vocab"]
+    counts = profile.get("behavior_counts", {})
+    total = sum(int(counts.get(name, 0)) for name in vocab)
+    if total <= 0:
+        return float32(0.0)
+    target = [float32(counts.get(name, 0) / total) for name in vocab]
+    logits = behavior_logits(vector, bundle["classifier"])
+    return float32(cross_entropy_score(target, logits))
+
+
+def behavior_logits(vector: list[float], classifier: dict[str, Any]) -> list[float]:
+    weights, bias = classifier["weights"], classifier["bias"]
+    logits = []
+    for out in range(classifier["output_dimension"]):
+        value = float32(bias[out])
+        for column, current in enumerate(vector):
+            value = float32(value + float32(weights[out * len(vector) + column] * current))
+        logits.append(value)
+    return logits
+
+
+def cross_entropy_score(target: list[float], logits: list[float]) -> float:
+    maximum = max(logits)
+    exp_sum = float32_sum(float32(math.exp(float32(value - maximum))) for value in logits)
+    logsumexp = float32(float32(maximum) + float32(math.log(exp_sum)))
+    weighted = float32_sum(float32(probability * logit) for probability, logit in zip(target, logits))
+    return logsumexp - weighted
 
 
 def dense(values: list[float], weights: list[float], bias: list[float], outputs: int, relu: bool) -> list[float]:

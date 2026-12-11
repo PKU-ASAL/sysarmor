@@ -9,9 +9,10 @@ from tests.test_analysis import causal_events, endpoint_signal, process
 from streaming.detectors.nodlink.detector import NodlinkDetector
 from streaming.detectors.contracts import DetectorInputs
 from streaming.detectors.contracts import DetectorDelta
+from streaming.detectors.contracts import detector_state_key
 from streaming.graph.state import ProvenanceGraph
 from streaming.detection.analysis import analyze
-from streaming.detectors.nodlink.state import Campaign, NodlinkState
+from streaming.detectors.nodlink.state import Campaign, NodlinkState, STATE_VERSION
 from streaming.detectors.nodlink.terminal import Terminal, terminals_from_signals, RULE_TERMINAL_DIGEST
 from streaming.detectors.nodlink.campaign import update_campaigns
 
@@ -140,7 +141,7 @@ class NodlinkDetectorTest(unittest.TestCase):
         signal.model_ref = "model:process-profile-v2"
         signal.model_version = "2"
         signal.model_digest = "sha256:test"
-        signal.feature_schema = "FeatureSchemaV2"
+        signal.feature_schema = "FeatureSchemaV3"
         signal.event_refs.append("exec-curl")
 
         terminals, rejected = terminals_from_signals((signal,))
@@ -354,6 +355,24 @@ class NodlinkDetectorTest(unittest.TestCase):
         self.assertEqual(64, max(item.updated_ns for item in retained))
 
 
+class NodlinkStateKeyTest(unittest.TestCase):
+    """The state key is wire-visible and must not drift.
+
+    ``analysis._prepare_detector_state`` drops state whose version no longer
+    matches without raising, so renaming the detector or bumping the state
+    version reads as a healthy cold start while cross-window Campaigns quietly
+    restart. Pin the identity instead of trusting the wiring.
+    """
+
+    def test_declared_identity_matches_state_encoding(self):
+        detector = NodlinkDetector()
+
+        self.assertEqual("nodlink", detector.name)
+        self.assertEqual("1", detector.version)
+        self.assertEqual(STATE_VERSION, detector.state_requirements.version)
+        self.assertEqual("nodlink@1/state-2", detector_state_key(detector))
+
+
 def model_signal(process_id, event_id):
     signal = endpoint_signal(
         "model_anomaly", "lin-a", process(process_id),
@@ -363,7 +382,7 @@ def model_signal(process_id, event_id):
     signal.model_ref = "model:process-profile-v2"
     signal.model_version = "2"
     signal.model_digest = "sha256:test"
-    signal.feature_schema = "FeatureSchemaV2"
+    signal.feature_schema = "FeatureSchemaV3"
     signal.event_refs.append(event_id)
     signal.local_rarity = 1
     signal.labels["benchmark_run"] = "run-a"

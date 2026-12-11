@@ -47,6 +47,31 @@ concepts](docs/concepts/detection.md).
 
 Cloud Detection also exports per-Detector timing, `graph_rebuild_calls`, and path-cache metrics. See the [detection performance review](docs/guides/detection-performance-review.md).
 
+### Core components
+
+| Component | Responsibility |
+|---|---|
+| Agent | Endpoint collection, detection, and bounded local state; runs standalone by default |
+| Gateway | mTLS identity, `DataBatch` ingestion, bidirectional control stream |
+| Kafka | Durable hand-off between ingest and streaming |
+| Flink (Normalize / Detection / Projection) | Normalization, stateful correlation, deterministic projection |
+| OpenSearch | Query projection of Event / Signal / Evidence / Incident |
+| Manager | Enrollment, policy, response, query, and audit APIs |
+| PostgreSQL | Control-plane state (identity, policy, enrollment, audit) |
+| Redis | Gateway short-lived session state |
+| Web Console (BFF) | Session-authenticated UI proxying to Manager |
+
+## Requirements
+
+- **Architecture:** x86_64 (amd64) only. aarch64/arm64 is not currently supported because the managed Tetragon sensor ships an amd64-only bundle (`TETRAGON_ARCH=amd64` in `deployments/sensors/tetragon/bundle.env`); the Go binaries are also released as `linux-amd64`.
+- **OS:** Linux. The standalone Agent installer additionally requires systemd and root privileges.
+- **Kernel:** real sensor collection requires BTF (`/sys/kernel/btf/vmlinux`) and eBPF (`/sys/fs/bpf`).
+- **Toolchain:** Go 1.26+, `make`, `curl`, and OpenSSL.
+- **Platform (optional):** Docker and Docker Compose. `make deploy` additionally requires the `SYSARMOR_POSTGRES_PASSWORD` and `SYSARMOR_S3_SECRET_KEY` environment variables (or a `.env` file).
+- **Streaming (optional):** Python 3.10–3.11 and `uv`.
+
+The Agent runs standalone on the endpoint; the platform is optional. See [Deployment](docs/operations/deployment.md) for the full support matrix and prerequisites.
+
 ## Quickstart
 
 On a systemd-based x86_64 Linux host:
@@ -79,6 +104,8 @@ make test-doctor
 make test-performance DOMAIN=endpoint PROFILE=medium
 make test-help
 ```
+
+`make test-streaming` and `make test-nodlink-replay` run the PyFlink and Nodlink tests with `pytest`; ensure `pytest` is available in your Python environment (the streaming project manages Python via `uv`, but does not yet declare `pytest` as a dependency).
 
 Functional, Detection, and Performance suites answer different questions and do not substitute for each other. See [Testing](docs/contributing/testing.md).
 

@@ -65,7 +65,7 @@ class LearningReportArtifactTest(unittest.TestCase):
             (run_dir / "model").mkdir()
             (run_dir / "manifest.json").write_text(REPORT.json.dumps({
                 "model_ref": "model:test", "model_version": "1",
-                "model_digest": "sha256:digest", "feature_schema": "FeatureSchemaV2",
+                "model_digest": "sha256:digest", "feature_schema": "FeatureSchemaV3",
             }))
             (run_dir / "model/calibration.json").write_text('{"garbage": true}')
             (run_dir / "rule-only/manifest.json").write_text('{"vm_env": "vm-endpoint"}')
@@ -89,7 +89,7 @@ class LearningReportArtifactTest(unittest.TestCase):
             )
         }
         manifest |= {
-            "feature_schema": "FeatureSchemaV2",
+            "feature_schema": "FeatureSchemaV3",
             "threshold": -1.25,
             "gate_config": DEFAULT_GATES,
         }

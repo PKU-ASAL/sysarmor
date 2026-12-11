@@ -114,6 +114,8 @@ func assign(cfg *Config, section, key, value string) error {
 			cfg.Sensor.RequireBPFFS = b
 		case "event_source":
 			cfg.Sensor.EventSource = value
+		case "etw_directory":
+			cfg.Sensor.ETWDirectory = value
 		case "fake_startup_events":
 			v, err := strconv.Atoi(value)
 			if err != nil {
@@ -308,6 +310,14 @@ func assignLocalExport(export *LocalExportConfig, key, raw string) error {
 			return fmt.Errorf("local.export.max_inflight: %w", err)
 		}
 		export.MaxInflight = value
+		return nil
+	}
+	if key == "queue_capacity_batches" {
+		value, err := strconv.Atoi(raw)
+		if err != nil {
+			return fmt.Errorf("local.export.queue_capacity_batches: %w", err)
+		}
+		export.QueueCapacityBatches = value
 		return nil
 	}
 	if key == "wire_compression" {
