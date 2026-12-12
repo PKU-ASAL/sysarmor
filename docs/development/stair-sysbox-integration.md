@@ -90,6 +90,8 @@ Policy JSON 需包含：
 }
 ```
 
+> 破坏性由命令的 `capability` 判定，而不是调用方标注的 `action`：只读能力之外（包括未知能力）都需要 `allow_destructive`。`delete_file`、`remove_persistence`、`rotate_credentials` 这三个不可逆能力在 `enforce` 模式下还必须带有至少一个人工审批，否则 Agent 会拒绝执行；演练时请先在 Manager 侧完成审批，或在 policy 中配置 `approval_required` 与 `approval_roles`。
+
 ## 步骤 3：组装 STAIR 池归档
 
 ```bash
