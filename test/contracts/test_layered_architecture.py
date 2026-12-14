@@ -142,7 +142,7 @@ class LayeredArchitectureContractTest(unittest.TestCase):
         sqlite_root = root / "adapters/sqlite"
         for source in sqlite_root.glob("*.go"):
             self.assertTrue(
-                source.read_text().startswith("package sqlite\n"),
+                re.match(r"(//go:build [^\n]*\n\n)?package sqlite\n", source.read_text()),
                 f"sqlite adapter keeps legacy package name: {source.name}",
             )
 
