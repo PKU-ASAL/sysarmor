@@ -34,17 +34,18 @@ type runtimeStartup struct {
 }
 
 type activeRuntime struct {
-	events      <-chan contract.EventEnvelope
-	sensor      sensorruntime.Runtime
-	bus         *telemetryadapter.Bus
-	batcher     *telemetryadapter.Batcher
-	sender      *telemetryadapter.RuntimeSender
-	endpoint    *EndpointRuntime
-	cancel      context.CancelFunc
-	dataContext context.Context
-	local       *LocalRuntime
-	network     *networkSupervisor
-	stopSensor  func()
+	events         <-chan contract.EventEnvelope
+	sensor         sensorruntime.Runtime
+	bus            *telemetryadapter.Bus
+	batcher        *telemetryadapter.Batcher
+	sender         *telemetryadapter.RuntimeSender
+	endpoint       *EndpointRuntime
+	cancel         context.CancelFunc
+	dataContext    context.Context
+	controlContext context.Context
+	local          *LocalRuntime
+	network        *networkSupervisor
+	stopSensor     func(context.Context) error
 }
 
 func (r *Coordinator) healthRuntime() runtimeHealth {
@@ -57,7 +58,9 @@ func (a *activeRuntime) Close() {
 	}
 	a.cancel()
 	a.local.Close()
-	a.stopSensor()
+	stopCtx, stopCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer stopCancel()
+	_ = a.stopSensor(stopCtx)
 }
 
 func (r *Coordinator) prepareRuntime(ctx context.Context, fail startupFailure) (runtimeStartup, error) {
@@ -146,7 +149,11 @@ func (r *Coordinator) startDataPlane(ctx context.Context, startup runtimeStartup
 		local.onCommit = bus.PublishBatch
 	}
 	builder := r.telemetryState.newBatchBuilder()
-	batcher := telemetryadapter.NewBatcher(builder.NewBatch, startup.telemetry.MaxBatchItems, startup.telemetry.FlushInterval, r.Config.Local.Export.MaxInflight*64, startup.telemetry.MaxBatchBytes)
+	queueCapacity := r.Config.Local.Export.QueueCapacityBatches
+	if queueCapacity == 0 {
+		queueCapacity = r.Config.Local.Export.MaxInflight * 64
+	}
+	batcher := telemetryadapter.NewBatcher(builder.NewBatch, startup.telemetry.MaxBatchItems, startup.telemetry.FlushInterval, queueCapacity, startup.telemetry.MaxBatchBytes)
 	r.telemetryState.telemetryBatcher = batcher
 	sender := telemetryadapter.NewRuntimeSender(batcher, appender, r.Config.Local.Export.RetryInitial, r.Config.Local.Export.RetryMax)
 	localControl := localControlRuntime{
@@ -158,13 +165,16 @@ func (r *Coordinator) startDataPlane(ctx context.Context, startup runtimeStartup
 		return nil, nil, fail("local_control", err)
 	}
 	norm := r.startEventNormalizer(startup)
-	dataCtx, cancel := context.WithCancel(ctx)
+	// Keep the data plane alive until the final batch has drained.
+	dataCtx, cancelData := context.WithCancel(context.WithoutCancel(ctx))
+	controlCtx, cancelControl := context.WithCancel(ctx)
+	cancel := func() { cancelData(); cancelControl() }
 	active := &activeRuntime{
 		sensor: startup.sensor, bus: bus, batcher: batcher, sender: sender,
 		endpoint: NewEndpointRuntime(&r.policyState, norm, builder, r.learningDetector, r.processProfiles), cancel: cancel, local: NewLocalRuntime(stopLocal),
-		dataContext: dataCtx,
+		dataContext: dataCtx, controlContext: controlCtx,
 	}
-	active.stopSensor = idempotentSensorStop(startup.sensor)
+	active.stopSensor = startup.sensor.Stop
 	transport := NewTransportRuntime(transportRuntimeDependencies{
 		config: r.Config, out: r.Out, sensorPort: r.Sensor, policy: &r.policyState,
 		management: &r.managementState, sensorState: &r.sensorState,
@@ -182,26 +192,15 @@ func (r *Coordinator) startEventNormalizer(startup runtimeStartup) *eventadapter
 	return norm
 }
 
-func idempotentSensorStop(sensor sensorruntime.Runtime) func() {
-	stopped := false
-	return func() {
-		if stopped {
-			return
-		}
-		stopped = true
-		_ = sensor.Stop(context.Background())
-	}
-}
-
 func (r *Coordinator) startNetwork(ctx context.Context, startup *runtimeStartup, active *activeRuntime, transport *TransportRuntime, fail startupFailure) error {
 	if r.managementState.localStore == nil {
 		go transport.RunDataFlow(active.dataContext)
-		go transport.RunControlFlow(active.dataContext)
+		go transport.RunControlFlow(active.controlContext)
 		return nil
 	}
 	go transport.RunDataFlow(active.dataContext)
 	r.managementState.managedControl = transport
-	r.managementState.network = newNetworkSupervisor(active.dataContext, transport.RunControlFlow, r.managementState.runManagedNetwork)
+	r.managementState.network = newNetworkSupervisor(active.controlContext, transport.RunControlFlow, r.managementState.runManagedNetwork)
 	active.network = r.managementState.network
 	enrollment, err := r.managementState.localStore.Enrollment(ctx)
 	if err != nil {
@@ -263,9 +262,18 @@ func (r *Coordinator) serveRuntime(ctx context.Context, active *activeRuntime, s
 }
 
 func (r *Coordinator) finishRuntime(result error, active *activeRuntime, startedAt time.Time) error {
-	drainErr := r.shutdownAndReport(context.Background(), active.sensor, active.bus, active.batcher, active.sender, startedAt, active.cancel, active.stopSensor)
-	if drainErr != nil && !errors.Is(drainErr, context.DeadlineExceeded) && !errors.Is(drainErr, context.Canceled) {
-		return drainErr
+	var sensorErr error
+	stopSensor := func() {
+		ctx, cancel := context.WithTimeout(context.Background(), shutdownDrainTimeout(r.Config))
+		defer cancel()
+		sensorErr = active.stopSensor(ctx)
+	}
+	drainErr := r.shutdownAndReport(context.Background(), active.sensor, active.bus, active.batcher, active.sender, startedAt, active.cancel, stopSensor)
+	if sensorErr != nil || drainErr != nil {
+		return errors.Join(result, sensorErr, drainErr)
+	}
+	if result == context.Canceled {
+		return nil
 	}
 	return result
 }

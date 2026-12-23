@@ -470,3 +470,16 @@ make -C test recorder-report RUN_ID=my-run
 Finding 未收敛为 Incident、跨批次引用、重复引用、tenant/Agent 隔离由 streaming 回归测试覆盖。普通 Event 不得增加检测调用，批内重建次数必须保持既有约束。投影恢复需同时覆盖 bulk 逐项失败、超时、checkpoint 后未发送及写入后未 checkpoint 的重放场景；单纯 HTTP 200 不能算全部写入成功。
 
 真实 Flink checkpoint 恢复探针为 `test/suites/functional/platform/flink-projection-recovery.py`。在隔离的 `sysarmor-flink:1.20.2` 容器中，将仓库只读挂载为 `/work`、一个全新可写目录挂载为 `/validation`，设置 `PYTHONPATH=/work/apps/streaming/src`，以 Python 执行该脚本。它在完成 checkpoint 后注入“外部写入后、状态清理前”故障，要求重启后 100 个唯一文档全部确认，允许重复写入尝试。该探针验证真实 Flink 状态和 timer 恢复，外部写入使用文件记录；实际 OpenSearch 查询及完整 VM 拓扑仍需分别验证。
+
+## Endpoint policy application ACK
+
+Endpoint policy results report the sections the endpoint contract can apply. An
+absent `resource` section is not an unsupported operation and must not downgrade
+an otherwise applied policy to `degraded`. The focused regression check is:
+
+```bash
+./scripts/test-endpoint-policy-ack.sh
+```
+
+This unit test verifies result normalization only; it does not replace live
+Manager-to-Agent rollout and effective-policy checks.

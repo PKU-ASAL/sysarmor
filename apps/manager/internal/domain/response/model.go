@@ -40,6 +40,8 @@ type Command struct {
 	Mode              string
 	Target            string
 	Reason            string
+	Capability        string
+	Args              []byte
 	Status            Status
 	Actor             string
 	ApprovalRequired  bool

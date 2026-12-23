@@ -135,7 +135,7 @@ class LearningPipelineTest(unittest.TestCase):
         self.assertEqual(first, second)
         validate_bundle(first)
         vector = profile_vector(profiles[0], first)
-        self.assertEqual(len(vector), 4)
+        self.assertEqual(len(vector), config.dimension + 1)
         self.assertTrue(math.isfinite(score_profile(profiles[0], first)))
 
 

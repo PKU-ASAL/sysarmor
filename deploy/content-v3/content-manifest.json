@@ -1,0 +1,89 @@
+{
+ "version": "76263fca-v3",
+ "entries": [
+  {
+   "ref": "ctx:account-database-path-prefixes",
+   "kind": "contextset",
+   "version": "2026.07.27.1",
+   "digest": "ac71c3510ffa6f8a136fca0403e7f22121aa889d362d540342e137d160558681",
+   "file": "context-account-database-path-prefixes.json"
+  },
+  {
+   "ref": "ctx:account-enumeration-binaries",
+   "kind": "contextset",
+   "version": "2026.07.27.1",
+   "digest": "47a54ae305056ba7080dd244fa9a523af89db13713e56595fbfc8c95751fb2a3",
+   "file": "context-account-enumeration-binaries.json"
+  },
+  {
+   "ref": "ctx:credential-path-prefixes",
+   "kind": "contextset",
+   "version": "2026.07.27.1",
+   "digest": "85cfcbe70bb979cca939b7a332ea3b6d1cdc48c48e61e91322e3286bb50a5f0c",
+   "file": "context-credential-path-prefixes.json"
+  },
+  {
+   "ref": "ctx:download-client-binaries",
+   "kind": "contextset",
+   "version": "2026.07.26.1",
+   "digest": "25ff6ab7fd74088b98bef108fe28ae871d20e3cbcc64abdf81a89d1f4633941b",
+   "file": "context-download-client-binaries.json"
+  },
+  {
+   "ref": "ctx:payload-churn-exclusions",
+   "kind": "contextset",
+   "version": "2026.12.10.1",
+   "digest": "495033f51c1bfcfa27d519d8f54a87b820a517a385b26e8eb5af39348fd687ba",
+   "file": "context-payload-churn-exclusions.json"
+  },
+  {
+   "ref": "ctx:payload-path-prefixes",
+   "kind": "contextset",
+   "version": "2026.12.10.1",
+   "digest": "5469ed49a7f933eab4532dbdb71133a76abe8050ad0d7a68d80bd107e36eba48",
+   "file": "context-payload-path-prefixes.json"
+  },
+  {
+   "ref": "ctx:shell-binaries",
+   "kind": "contextset",
+   "version": "2026.07.26.1",
+   "digest": "7bcfbb2654d221c30918a5ce8730d4d23a3eb3198e0a0b35af8f864474d2b30e",
+   "file": "context-shell-binaries.json"
+  },
+  {
+   "ref": "ctx:trusted-admin-binaries",
+   "kind": "contextset",
+   "version": "2026.07.26.1",
+   "digest": "2435fa4d0f4470123bf87d8dcfdc41307331caca7a0f7939b183e1975bff4da2",
+   "file": "context-trusted-admin-binaries.json"
+  },
+  {
+   "ref": "ctx:web-runtime-binaries",
+   "kind": "contextset",
+   "version": "2026.12.07.1",
+   "digest": "f5320d58c95a0d7a0e689662227e0fa50a1cb76e2b4e37a6c87bfae37ea3ed3c",
+   "file": "context-web-runtime-binaries.json"
+  },
+  {
+   "ref": "ioc:c2-control-port-feed",
+   "kind": "iocpack",
+   "version": "2026.06.18.1",
+   "digest": "74ce78db46e77e6f52c0efd69493fd0797ebe37be1d8f57267b07a34db99f8f4",
+   "file": "ioc-c2-control-port-feed.json"
+  },
+  {
+   "ref": "ioc:c2-download-port-feed",
+   "kind": "iocpack",
+   "version": "2026.06.18.1",
+   "digest": "a33a0d20f820b7b50e4dc23360ca430658392fc4e75a72e1cf5d466720b818d8",
+   "file": "ioc-c2-download-port-feed.json"
+  },
+  {
+   "ref": "rulepack:cep-endpoint",
+   "kind": "rulepack",
+   "version": "v3",
+   "digest": "17e80ff8c46b7977953cb31426077860ba875cccaecdd314bef607d78c65b651",
+   "file": "rulepack-cep-endpoint.json"
+  }
+ ]
+}

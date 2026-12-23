@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/sysarmor/sysarmor-next-project/apps/endpoint/internal/adapters/sqlite"
+	domaintelemetry "github.com/sysarmor/sysarmor-next-project/apps/endpoint/internal/domain/telemetry"
 	dataplanev1 "github.com/sysarmor/sysarmor-next-project/packages/contracts/proto/dataplane/v1"
 )
 
@@ -29,7 +30,7 @@ func TestLocalSpoolRoundTripsStoredBatchAndCheckpoint(t *testing.T) {
 	}
 	spool := NewLocalSpool(store)
 
-	batches, err := spool.Read(t.Context(), "enroll-a", 0, 1)
+	batches, err := spool.Read(t.Context(), "enroll-a", 0, domaintelemetry.Position{}, 1)
 	if err != nil {
 		t.Fatal(err)
 	}

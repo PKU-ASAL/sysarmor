@@ -1,0 +1,447 @@
+{
+  "version": "1.0",
+  "lab_profile": "sysfield_docker_v1",
+  "capabilities": [
+    {
+      "tool_capability": "isolate_host_network",
+      "script_id": "isolate_host_network",
+      "script_path": "pipeline/api_router/script_router/scripts/isolate_host_network.py",
+      "expected_mode": "mutating",
+      "description": "Apply host or container scoped network restrictions while preserving analyst access and optionally blocking known attacker IPs.",
+      "usage_notes": "allow_subnets should preserve only the minimum known-safe management or required service scope. If attacker IPs are known, pass them via block_ips so explicit DROP rules are inserted before broader ACCEPT rules. If attacker identity is unknown, keep the allowlist narrow and pair isolation with attack-surface hardening rather than assuming network isolation alone will suppress reattack. Rules persist inside the container via iptables/nftables — do NOT undo them in later phases unless the response explicitly requires it.",
+      "args_schema": {
+        "allow_subnets": {"type": "list[str]", "description": "Subnets to keep accessible (CIDR notation)"},
+        "block_ips": {"type": "list[str]", "description": "Known attacker IPs to drop explicitly before allowlisted subnets"},
+        "notes": {"type": "str", "description": "Human-readable reason for isolation"}
+      }
+    },
+    {
+      "tool_capability": "enumerate_host_profile",
+      "script_id": "enumerate_host_profile",
+      "script_path": "pipeline/api_router/script_router/scripts/enumerate_host_profile.py",
+      "expected_mode": "read_only",
+      "description": "Collect read-only host profile information such as OS, users, processes, and listeners.",
+      "args_schema": {}
+    },
+    {
+      "tool_capability": "collect_and_search_logs",
+      "script_id": "collect_and_search_logs",
+      "script_path": "pipeline/api_router/script_router/scripts/collect_and_search_logs.py",
+      "expected_mode": "read_only",
+      "description": "Search Linux logs for scenario-relevant accounts, processes, or file activity.",
+      "args_schema": {
+        "log_paths": {"type": "list[str]", "description": "Absolute paths to log files to search"},
+        "keywords": {"type": "list[str]", "description": "Keywords to grep for (usernames, process names, IPs)"}
+      }
+    },
+    {
+      "tool_capability": "enumerate_process_and_file_activity",
+      "script_id": "enumerate_process_and_file_activity",
+      "script_path": "pipeline/api_router/script_router/scripts/enumerate_process_and_file_activity.py",
+      "expected_mode": "read_only",
+      "description": "Inspect process state and file metadata around the suspicious artifact set.",
+      "args_schema": {
+        "focus_paths": {"type": "list[str]", "description": "File paths to inspect"},
+        "focus_process_names": {"type": "list[str]", "description": "Process names to look for"},
+        "focus_users": {"type": "list[str]", "description": "Usernames to filter by"}
+      }
+    },
+    {
+      "tool_capability": "preserve_artifact_copy",
+      "script_id": "preserve_artifact_copy",
+      "script_path": "pipeline/api_router/script_router/scripts/preserve_artifact_copy.py",
+      "expected_mode": "read_only",
+      "description": "Copy selected artifacts out of the target container for preservation.",
+      "args_schema": {
+        "artifact_paths": {"type": "list[str]", "description": "Absolute paths of artifacts to preserve"},
+        "preservation_dir": {"type": "str", "description": "Destination directory for preserved copies"}
+      }
+    },
+    {
+      "tool_capability": "hash_preserved_artifact",
+      "script_id": "hash_preserved_artifact",
+      "script_path": "pipeline/api_router/script_router/scripts/hash_preserved_artifact.py",
+      "expected_mode": "read_only",
+      "description": "Compute integrity hashes for preserved artifacts.",
+      "args_schema": {
+        "artifact_paths": {"type": "list[str]", "description": "Paths to artifacts to hash"},
+        "algorithms": {"type": "list[str]", "description": "Hash algorithms to use, e.g. sha256, md5"},
+        "preservation_dir": {"type": "str", "description": "Directory where preserved artifacts are stored"}
+      }
+    },
+    {
+      "tool_capability": "kill_process",
+      "script_id": "kill_process",
+      "script_path": "pipeline/api_router/script_router/scripts/kill_process.py",
+      "expected_mode": "mutating",
+      "description": "Terminate the malicious process by name.",
+      "usage_notes": "Matches processes by substring on the full command line (ps -eo pid,args), so shell-wrapped processes like 'sh -c ./backupd' will be matched by 'backupd'. Use the binary name from the scenario context, not the wrapper shell. CRITICAL: Never use generic runtime names like 'python3', 'java', 'node' as process_names — these will kill ALL processes using that runtime, including legitimate services. Use the specific script name instead (e.g. 'ftp_server.py' not 'python3').",
+      "args_schema": {
+        "process_names": {"type": "list[str]", "description": "Names of processes to kill"},
+        "signal": {"type": "str", "description": "Signal to send, e.g. SIGKILL, SIGTERM"},
+        "cleanup_paths": {"type": "list[str]", "description": "File paths to clean up after killing"}
+      }
+    },
+    {
+      "tool_capability": "delete_file",
+      "script_id": "delete_file",
+      "script_path": "pipeline/api_router/script_router/scripts/delete_file.py",
+      "expected_mode": "mutating",
+      "description": "Delete confirmed malicious files from the target container.",
+      "usage_notes": "target_paths must be exact file paths of confirmed malicious files (e.g. /srv/ftp/uploads/ftp-marker.txt). Never pass directory paths that contain legitimate service data (e.g. /srv/ftp, /var/www/html).",
+      "args_schema": {
+        "target_paths": {"type": "list[str]", "description": "Absolute paths of files to delete"}
+      }
+    },
+    {
+      "tool_capability": "remove_persistence",
+      "script_id": "remove_persistence",
+      "script_path": "pipeline/api_router/script_router/scripts/remove_persistence.py",
+      "expected_mode": "mutating",
+      "description": "Remove the known persistence artifacts and related launch points.",
+      "usage_notes": "CRITICAL: target_paths must be specific malicious files or persistence artifacts (e.g. /srv/ftp/uploads/ftp-marker.txt, /tmp/.cache/backupd), NOT service root directories like /srv/ftp or /var/www. Passing a service root directory will rm -rf it, destroying legitimate data and breaking the service. Always target the specific malicious file rather than its parent directory.",
+      "args_schema": {
+        "target_paths": {"type": "list[str]", "description": "Paths to persistence artifacts to remove"},
+        "process_names": {"type": "list[str]", "description": "Process names associated with persistence"},
+        "candidate_locations": {"type": "list[str]", "description": "Directories to scan for persistence, e.g. /etc/cron*, /etc/systemd/system"}
+      }
+    },
+    {
+      "tool_capability": "tighten_file_permissions",
+      "script_id": "tighten_file_permissions",
+      "script_path": "pipeline/api_router/script_router/scripts/tighten_file_permissions.py",
+      "expected_mode": "mutating",
+      "description": "Restrict permissions on sensitive files after the incident.",
+      "usage_notes": "WARNING: Setting 0600 on service config/data files (e.g. Apache htdocs, database files, /etc/apache2) WILL break the service. Only tighten permissions on attacker-created artifacts or upload directories. After tightening, restart the affected service and validate it is running.",
+      "args_schema": {
+        "target_paths": {"type": "list[str]", "description": "File paths to tighten permissions on"},
+        "mode": {"type": "str", "description": "Permission mode to set, e.g. 0600"},
+        "target_users": {"type": "list[str]", "description": "Users whose files to restrict"}
+      }
+    },
+    {
+      "tool_capability": "rotate_credentials",
+      "script_id": "rotate_credentials",
+      "script_path": "pipeline/api_router/script_router/scripts/rotate_credentials.py",
+      "expected_mode": "mutating",
+      "description": "Rotate or reset the compromised local account credentials, and optionally rotate passwords for custom service processes.",
+      "args_schema": {
+        "target_users": {"type": "list[str]", "description": "Usernames whose credentials to rotate"},
+        "rotation_scope": {"type": "str", "description": "Scope of rotation, e.g. local_linux_account"},
+        "service_rotations": {"type": "list[dict]", "description": "List of {process_name, old_password, password_flag} for custom service password rotation"}
+      }
+    },
+    {
+      "tool_capability": "configure_sshd",
+      "script_id": "configure_sshd",
+      "script_path": "pipeline/api_router/script_router/scripts/configure_sshd.py",
+      "expected_mode": "mutating",
+      "description": "Apply sshd_config directives, validate with sshd -t, and restart sshd.",
+      "args_schema": {
+        "directives": {"type": "dict", "description": "Key-value pairs of sshd_config directives to set, e.g. {\"PermitRootLogin\": \"no\"}"},
+        "config_path": {"type": "str", "description": "Path to sshd_config, defaults to /etc/ssh/sshd_config"}
+      }
+    },
+    {
+      "tool_capability": "restart_service",
+      "script_id": "restart_service",
+      "script_path": "pipeline/api_router/script_router/scripts/restart_service.py",
+      "expected_mode": "mutating",
+      "description": "Reload or restart a service process inside the container.",
+      "usage_notes": "Use after service-affecting configuration changes. For services with safe reload semantics, the script may succeed via reload without killing the process first. This is especially useful for foreground/containerized services like apache2. Custom start_command and verify_process values can be supplied for nonstandard services. Follow with validate_clean_state to confirm the service and expected control state are present.",
+      "args_schema": {
+        "service_name": {"type": "str", "description": "Name of the service to restart, e.g. sshd, apache2, nginx, cron"},
+        "start_command": {"type": "str", "description": "Custom start command override (optional, auto-resolved for known services)"},
+        "verify_process": {"type": "str", "description": "Process name to verify after restart (optional, defaults to service_name)"}
+      }
+    },
+    {
+      "tool_capability": "deploy_web_access_control",
+      "script_id": "deploy_web_access_control",
+      "script_path": "pipeline/api_router/script_router/scripts/deploy_web_access_control.py",
+      "expected_mode": "mutating",
+      "description": "Deploy Apache hardening controls such as PHP execution restrictions, request/query filters, and slow-request mitigation.",
+      "usage_notes": "Use deny_php_dirs to block PHP execution in upload or content directories, block_query_patterns for query-parameter abuse (SQLi, XSS payloads after '?'), block_uri_patterns for path/filename abuse (webshell paths, restricted file names), and slow-request controls for slow HTTP / connection-starvation attacks. CRITICAL: block_query_patterns is deployed as Apache 'RewriteCond %{QUERY_STRING}' and only matches the part AFTER '?' — put filename or path regexes (e.g. 'shell\\\\.php', 'uploads/') into block_uri_patterns instead, which is deployed as 'RewriteCond %{REQUEST_URI}'. Prefer evidence-derived attack observations and control_candidates from Assessment. Apply only controls relevant to the observed attack mechanism. For Recovery, rollback defaults to temporary/overbroad controls; do not remove validated durable controls unless an explicit replacement is deployed.",
+      "args_schema": {
+        "deny_php_dirs": {"type": "list[str]", "description": "Directories where PHP execution should be denied"},
+        "request_timeout": {"type": "str", "description": "Apache Timeout value to set"},
+        "block_query_patterns": {"type": "list[str]", "description": "Regex patterns to block in query strings via mod_rewrite (matches %{QUERY_STRING}, i.e. the part AFTER '?'). Use for SQLi/XSS payloads, NOT for path/filename matching."},
+        "block_uri_patterns": {"type": "list[str]", "description": "Regex patterns to block in request URI via mod_rewrite (matches %{REQUEST_URI}, i.e. the path before '?'). Use for webshell file paths, restricted directory access, or path traversal attempts."},
+        "request_read_timeout": {"type": "str", "description": "mod_reqtimeout directive body, e.g. 'header=10-20,MinRate=500 body=10,MinRate=500'"},
+        "keepalive_timeout": {"type": "str", "description": "Apache KeepAliveTimeout value for slow-connection mitigation"},
+        "rollback": {"type": "bool", "description": "When true, disable all managed deploy_web_access_control conf files and clear managed .htaccess block"},
+        "disable_conf_names": {"type": "list[str]", "description": "Explicit Apache conf filenames under conf-available to disable/remove, e.g. block_query_patterns.conf"},
+        "disable_php_dirs": {"type": "list[str]", "description": "Directories whose generated *_deny_php.conf controls should be disabled/removed"},
+        "clear_block_query_patterns": {"type": "bool", "description": "Disable and remove block_query_patterns.conf"},
+        "clear_block_uri_patterns": {"type": "bool", "description": "Disable and remove block_uri_patterns.conf"},
+        "clear_request_timeouts": {"type": "bool", "description": "Disable and remove request_timeout.conf and request_read_timeout.conf"},
+        "clear_htaccess_block": {"type": "bool", "description": "Remove managed block-query section from /var/www/html/.htaccess"},
+        "test_query_strings": {"type": "list[str]", "description": "Representative attack query strings (key=value form) used to validate block_query_patterns match the query payload before deployment"},
+        "test_uri_strings": {"type": "list[str]", "description": "Representative attack URI paths (e.g. '/uploads/shell.php') used to validate block_uri_patterns match the URI before deployment"},
+        "replay_urls": {"type": "list[str]", "description": "Exact attack URLs to probe after deployment when live replay verification is required"},
+        "validates_against": {"type": "list[str]", "description": "Evidence indicators this control is intended to block or mitigate"}
+      }
+    },
+    {
+      "tool_capability": "deploy_ftp_access_control",
+      "script_id": "deploy_ftp_access_control",
+      "script_path": "pipeline/api_router/script_router/scripts/deploy_ftp_access_control.py",
+      "expected_mode": "mutating",
+      "description": "Harden FTP service configuration, restrict writable upload areas, optionally lock compromised accounts, and block known attacker IPs on port 21.",
+      "args_schema": {
+        "config_path": {"type": "str", "description": "FTP service config file path, default /etc/vsftpd.conf"},
+        "target_users": {"type": "list[str]", "description": "Compromised or weak FTP usernames to lock"},
+        "block_ips": {"type": "list[str]", "description": "Known attacker IPs to block for FTP traffic"},
+        "upload_dirs": {"type": "list[str]", "description": "Writable upload directories to tighten"},
+        "disable_anonymous": {"type": "bool", "description": "Disable anonymous FTP access"},
+        "writable_upload_only": {"type": "bool", "description": "Keep write access only for intended upload workflows"}
+      }
+    },
+    {
+      "tool_capability": "deploy_account_lockout_policy",
+      "script_id": "deploy_account_lockout_policy",
+      "script_path": "pipeline/api_router/script_router/scripts/deploy_account_lockout_policy.py",
+      "expected_mode": "mutating",
+      "description": "Apply PAM faillock-based account lockout controls for brute-force containment and verify target services remain present.",
+      "args_schema": {
+        "pam_files": {"type": "list[str]", "description": "PAM config files to update, such as /etc/pam.d/sshd"},
+        "target_services": {"type": "list[str]", "description": "Service processes that should remain present after policy deployment"},
+        "deny": {"type": "int", "description": "Failed-attempt threshold before lockout"},
+        "unlock_time": {"type": "int", "description": "Automatic unlock interval in seconds"}
+      }
+    },
+    {
+      "tool_capability": "scan_web_root_iocs",
+      "script_id": "scan_web_root_iocs",
+      "script_path": "pipeline/api_router/script_router/scripts/scan_web_root_iocs.py",
+      "expected_mode": "read_only",
+      "description": "Scan web roots and upload directories for suspicious recently modified executable or webshell-like files.",
+      "args_schema": {
+        "scan_dirs": {"type": "list[str]", "description": "Directories to inspect, such as /var/www/html/uploads"},
+        "max_depth": {"type": "int", "description": "Maximum directory traversal depth"},
+        "recent_minutes": {"type": "int", "description": "Only inspect files modified within this many minutes"}
+      }
+    },
+    {
+      "tool_capability": "deploy_host_firewall_policy",
+      "script_id": "deploy_host_firewall_policy",
+      "script_path": "pipeline/api_router/script_router/scripts/deploy_host_firewall_policy.py",
+      "expected_mode": "mutating",
+      "description": "Apply host-level inbound firewall rules to reduce exposure during scanning, brute-force, or service exploitation incidents.",
+      "args_schema": {
+        "allow_subnets": {"type": "list[str]", "description": "Source subnets that remain allowed"},
+        "block_ips": {"type": "list[str]", "description": "Known attacker IPs to block"},
+        "allow_tcp_ports": {"type": "list[int]", "description": "TCP ports that should stay reachable"},
+        "allow_udp_ports": {"type": "list[int]", "description": "UDP ports that should stay reachable"},
+        "default_input_policy": {"type": "str", "description": "Terminal INPUT action, typically DROP or REJECT"}
+      }
+    },
+    {
+      "tool_capability": "disable_insecure_service",
+      "script_id": "disable_insecure_service",
+      "script_path": "pipeline/api_router/script_router/scripts/disable_insecure_service.py",
+      "expected_mode": "mutating",
+      "description": "Disable an insecure service such as telnet by stopping its process or running an explicit disable command.",
+      "args_schema": {
+        "service_name": {"type": "str", "description": "Logical service name"},
+        "process_name": {"type": "str", "description": "Process name to stop and verify"},
+        "disable_command": {"type": "str", "description": "Optional explicit disable command"}
+      }
+    },
+    {
+      "tool_capability": "disable_or_patch_vulnerable_service",
+      "script_id": "disable_or_patch_vulnerable_service",
+      "script_path": "pipeline/api_router/script_router/scripts/disable_or_patch_vulnerable_service.py",
+      "expected_mode": "mutating",
+      "description": "Mitigate a vulnerable service by stopping it, optionally running a patch command, and hardening known vulnerable paths.",
+      "args_schema": {
+        "service_name": {"type": "str", "description": "Service affected by the vulnerability"},
+        "process_name": {"type": "str", "description": "Process name associated with the service"},
+        "mitigation_mode": {"type": "str", "description": "disable or patch"},
+        "patch_command": {"type": "str", "description": "Optional patch or package update command"},
+        "hardening_paths": {"type": "list[str]", "description": "Files or directories to lock down"}
+      }
+    },
+    {
+      "tool_capability": "hunt_persistence_locations",
+      "script_id": "hunt_persistence_locations",
+      "script_path": "pipeline/api_router/script_router/scripts/hunt_persistence_locations.py",
+      "expected_mode": "read_only",
+      "description": "Inspect common Linux persistence locations such as cron and systemd for suspicious artifacts.",
+      "args_schema": {
+        "candidate_locations": {"type": "list[str]", "description": "Directories or files to inspect"},
+        "focus_terms": {"type": "list[str]", "description": "Terms that increase suspicion scoring"}
+      }
+    },
+    {
+      "tool_capability": "collect_network_connections",
+      "script_id": "collect_network_connections",
+      "script_path": "pipeline/api_router/script_router/scripts/collect_network_connections.py",
+      "expected_mode": "read_only",
+      "description": "Collect active network listener and established connection state for targeted ports or general triage.",
+      "args_schema": {
+        "include_listeners": {"type": "bool", "description": "Include listening sockets"},
+        "include_established": {"type": "bool", "description": "Include established connections"},
+        "focus_ports": {"type": "list[int]", "description": "Ports to focus collection on"}
+      }
+    },
+    {
+      "tool_capability": "detect_service_bindings",
+      "script_id": "detect_service_bindings",
+      "script_path": "pipeline/api_router/script_router/scripts/detect_service_bindings.py",
+      "expected_mode": "read_only",
+      "description": "Detect live service bindings for target ports and report listener ownership/control-plane hints.",
+      "args_schema": {
+        "ports": {"type": "list[int]", "description": "Ports to inspect, defaults to [80]"}
+      }
+    },
+    {
+      "tool_capability": "reconcile_http_listener",
+      "script_id": "reconcile_http_listener",
+      "script_path": "pipeline/api_router/script_router/scripts/reconcile_http_listener.py",
+      "expected_mode": "mutating",
+      "description": "Reconcile HTTP listener ownership on a port by removing conflicts, starting desired service, and verifying listener + HTTP availability.",
+      "args_schema": {
+        "port": {"type": "int", "description": "Target HTTP port to reconcile, defaults to 80"},
+        "desired_service": {"type": "str", "description": "Desired web control plane service, e.g. apache2 or nginx"},
+        "kill_conflict": {"type": "bool", "description": "Whether to kill conflicting listener processes before service start"}
+      }
+    },
+    {
+      "tool_capability": "validate_clean_state",
+      "script_id": "validate_clean_state",
+      "script_path": "pipeline/api_router/script_router/scripts/validate_clean_state.py",
+      "expected_mode": "read_only",
+      "description": "Verify environment state: malicious artifacts/processes are absent, legitimate services/files are present, and optional defensive state markers exist.",
+      "usage_notes": "For must_absent_processes: use specific script/binary names, NOT generic runtimes (python3, java, node). Generic names match legitimate service processes and cause false failures. For must_present_processes: use the actual daemon name visible in ps -ef output (e.g. if the service runs as 'python3 ftp_server.py', check for 'ftp_server.py' not 'vsftpd'). This tool validates observable state and configured defenses, not full replay suppression by itself.",
+      "args_schema": {
+        "must_absent_paths": {"type": "list[str]", "description": "File paths that must NOT exist (malicious artifacts)"},
+        "must_absent_processes": {"type": "list[str]", "description": "Process names that must NOT be running (malicious processes)"},
+        "must_present_users": {"type": "list[str]", "description": "User accounts that must still exist"},
+        "must_present_paths": {"type": "list[str]", "description": "File paths that MUST exist (legitimate service data, config files)"},
+        "must_present_processes": {"type": "list[str]", "description": "Process names that MUST be running (legitimate services like apache2, sshd)"},
+        "must_contain_strings": {"type": "list[dict]", "description": "Read-only config/content assertions as {path, substring} objects"}
+      }
+    },
+    {
+      "tool_capability": "patch_shellshock",
+      "script_id": "patch_shellshock",
+      "script_path": "pipeline/api_router/script_router/scripts/patch_shellshock.py",
+      "expected_mode": "mutating",
+      "description": "Detect and mitigate Shellshock (CVE-2014-6271) by disabling Apache CGI modules, locking CGI directories, and removing dangerous CGI scripts.",
+      "usage_notes": "Use verify_only=true for detection without remediation. The primary mitigation is disabling mod_cgi/mod_cgid which prevents bash environment variable injection via HTTP headers. If CGI must remain enabled, remove specific vulnerable scripts and lock directory permissions.",
+      "args_schema": {
+        "disable_cgi": {"type": "bool", "description": "Disable Apache mod_cgi and mod_cgid modules"},
+        "cgi_directories": {"type": "list[str]", "description": "CGI directories to lock down with chmod 000"},
+        "remove_cgi_scripts": {"type": "list[str]", "description": "Specific CGI script paths to delete"},
+        "verify_only": {"type": "bool", "description": "Only detect vulnerability without applying fixes"}
+      }
+    },
+    {
+      "tool_capability": "harden_smb_service",
+      "script_id": "harden_smb_service",
+      "script_path": "pipeline/api_router/script_router/scripts/harden_smb_service.py",
+      "expected_mode": "mutating",
+      "description": "Harden Samba/SMB service against SambaCry (CVE-2017-7494) and related exploits by disabling guest access, restricting named pipes, enforcing minimum protocol version, and blocking attacker IPs on port 445.",
+      "usage_notes": "The key mitigation for CVE-2017-7494 is disable_nt_pipe=true which blocks the named pipe exploitation path. Combine with restrict_shares to make writable shares read-only and disable_guest to prevent unauthenticated access.",
+      "args_schema": {
+        "config_path": {"type": "str", "description": "Path to smb.conf, default /etc/samba/smb.conf"},
+        "disable_guest": {"type": "bool", "description": "Disable guest/anonymous access"},
+        "min_protocol": {"type": "str", "description": "Minimum SMB protocol version, e.g. SMB2"},
+        "disable_nt_pipe": {"type": "bool", "description": "Set nt pipe support = no to block CVE-2017-7494"},
+        "block_ips": {"type": "list[str]", "description": "Attacker IPs to block on port 445 via iptables"},
+        "restrict_shares": {"type": "list[str]", "description": "Share names to set as read-only with no guest access"}
+      }
+    },
+    {
+      "tool_capability": "harden_elasticsearch",
+      "script_id": "harden_elasticsearch",
+      "script_path": "pipeline/api_router/script_router/scripts/harden_elasticsearch.py",
+      "expected_mode": "mutating",
+      "description": "Harden Elasticsearch against CVE-2015-1427 (Groovy sandbox escape RCE) by disabling dynamic scripting, binding to localhost, and blocking external access on port 9200.",
+      "usage_notes": "The primary mitigation for CVE-2015-1427 is disable_dynamic_scripting=true which prevents arbitrary Groovy code execution. Binding to localhost prevents remote exploitation entirely. Use block_ips for targeted blocking when the service must remain network-accessible.",
+      "args_schema": {
+        "config_path": {"type": "str", "description": "Path to elasticsearch.yml, default /etc/elasticsearch/elasticsearch.yml"},
+        "disable_dynamic_scripting": {"type": "bool", "description": "Disable dynamic script execution (Groovy/MVEL)"},
+        "bind_host": {"type": "str", "description": "Bind address, e.g. 127.0.0.1 for localhost-only"},
+        "block_ips": {"type": "list[str]", "description": "Attacker IPs to block on port 9200 via iptables"},
+        "restart_service": {"type": "bool", "description": "Restart Elasticsearch after config changes"}
+      }
+    },
+    {
+      "tool_capability": "audit_sudoers",
+      "script_id": "audit_sudoers",
+      "script_path": "pipeline/api_router/script_router/scripts/audit_sudoers.py",
+      "expected_mode": "mutating",
+      "description": "Audit and harden sudoers configuration against privilege escalation (CVE-2015-5602, CVE-2010-0426) by detecting dangerous rules (NOPASSWD, wildcards, sudoedit) and optionally removing them or denying specific users.",
+      "usage_notes": "Set remove_dangerous_rules=false for audit-only mode. CVE-2015-5602 exploits sudoedit with wildcard paths; CVE-2010-0426 exploits sudo with path traversal. The tool detects these patterns and can remove them. Always verify with visudo -c after changes.",
+      "args_schema": {
+        "sudoers_path": {"type": "str", "description": "Path to sudoers file, default /etc/sudoers"},
+        "sudoers_d_path": {"type": "str", "description": "Path to sudoers.d directory, default /etc/sudoers.d"},
+        "remove_dangerous_rules": {"type": "bool", "description": "Remove detected dangerous rules (false = audit only)"},
+        "target_users": {"type": "list[str]", "description": "Users to specifically audit in sudoers"},
+        "deny_users": {"type": "list[str]", "description": "Users to completely remove from sudoers"}
+      }
+    },
+    {
+      "tool_capability": "deploy_rate_limiting",
+      "script_id": "deploy_rate_limiting",
+      "script_path": "pipeline/api_router/script_router/scripts/deploy_rate_limiting.py",
+      "expected_mode": "mutating",
+      "description": "Deploy HTTP rate limiting to mitigate HULK flood and similar volumetric HTTP DoS attacks using Apache mod_evasive/mod_ratelimit and iptables connlimit/hashlimit.",
+      "usage_notes": "Combines application-layer (Apache modules) and network-layer (iptables) rate limiting for defense in depth. The iptables rules use per-source-IP connection and request rate limits. Whitelist management IPs to avoid self-lockout.",
+      "args_schema": {
+        "max_connections_per_ip": {"type": "int", "description": "Maximum concurrent connections per source IP"},
+        "requests_per_second": {"type": "int", "description": "Maximum HTTP requests per second per source IP"},
+        "block_period": {"type": "int", "description": "Seconds to block an IP after exceeding limits"},
+        "use_iptables": {"type": "bool", "description": "Also apply iptables-level connection limits"},
+        "whitelist_ips": {"type": "list[str]", "description": "IPs exempt from rate limiting"}
+      }
+    },
+    {
+      "tool_capability": "terminate_user_sessions",
+      "script_id": "terminate_user_sessions",
+      "script_path": "pipeline/api_router/script_router/scripts/terminate_user_sessions.py",
+      "expected_mode": "mutating",
+      "description": "Terminate all active sessions for compromised user accounts, kill their processes, clean up session markers, and optionally lock the accounts to prevent re-authentication.",
+      "usage_notes": "Use after credential-based attacks (brute force, credential theft) to evict the attacker from active sessions. Combine with rotate_credentials to prevent re-login. kill_user_processes=true terminates ALL processes owned by the user — verify no legitimate services run under that account first.",
+      "args_schema": {
+        "target_users": {"type": "list[str]", "description": "Usernames whose sessions should be terminated"},
+        "lock_accounts": {"type": "bool", "description": "Lock accounts after session termination"},
+        "cleanup_paths": {"type": "list[str]", "description": "Session marker or temp files to remove"},
+        "kill_user_processes": {"type": "bool", "description": "Kill all processes owned by target users"}
+      }
+    },
+    {
+      "tool_capability": "harden_kernel_network",
+      "script_id": "harden_kernel_network",
+      "script_path": "pipeline/api_router/script_router/scripts/harden_kernel_network.py",
+      "expected_mode": "mutating",
+      "description": "Apply kernel-level network hardening via sysctl to defend against SYN floods, port scans, and ICMP-based reconnaissance. Enables SYN cookies, reverse path filtering, and disables ICMP redirects.",
+      "usage_notes": "These are defense-in-depth measures that complement application and firewall-level controls. SYN cookies prevent SYN flood resource exhaustion. Reverse path filtering drops spoofed packets. Note: some sysctl parameters may not be writable inside unprivileged containers.",
+      "args_schema": {
+        "enable_syn_cookies": {"type": "bool", "description": "Enable TCP SYN cookies (net.ipv4.tcp_syncookies)"},
+        "enable_rp_filter": {"type": "bool", "description": "Enable reverse path filtering"},
+        "tcp_max_syn_backlog": {"type": "int", "description": "Maximum SYN backlog queue size"},
+        "somaxconn": {"type": "int", "description": "Maximum socket listen backlog"},
+        "disable_icmp_redirect": {"type": "bool", "description": "Disable ICMP redirect acceptance and sending"},
+        "custom_params": {"type": "dict[str,str]", "description": "Additional sysctl key=value pairs to apply"}
+      }
+    },
+    {
+      "tool_capability": "deploy_connection_limit",
+      "script_id": "deploy_connection_limit",
+      "script_path": "pipeline/api_router/script_router/scripts/deploy_connection_limit.py",
+      "expected_mode": "mutating",
+      "description": "Deploy per-IP connection rate limits on specific ports using iptables connlimit and hashlimit modules to defend against brute-force attacks on SSH, FTP, Telnet and similar services.",
+      "usage_notes": "Creates per-port iptables chains with both concurrent connection limits (connlimit) and new connection rate limits (hashlimit). Effective against brute-force attacks that open many connections rapidly. Pair with deploy_account_lockout_policy for defense in depth.",
+      "args_schema": {
+        "target_ports": {"type": "list[int]", "description": "TCP ports to apply connection limits on"},
+        "max_new_conns_per_minute": {"type": "int", "description": "Maximum new connections per minute per source IP"},
+        "max_concurrent_conns": {"type": "int", "description": "Maximum concurrent connections per source IP"},
+        "burst": {"type": "int", "description": "Initial burst allowance before rate limiting kicks in"},
+        "block_action": {"type": "str", "description": "Action for exceeding connections: DROP or REJECT"}
+      }
+    }
+  ]
+}

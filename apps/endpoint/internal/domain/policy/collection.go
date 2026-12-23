@@ -240,13 +240,13 @@ func flatBehaviorFilters(behaviors []string, value CollectionPolicy) []BehaviorF
 	result := make([]BehaviorFilter, 0, len(behaviors))
 	for _, behavior := range behaviors {
 		filter := BehaviorFilter{Behavior: behavior}
-		if behavior == "process.exec" || behavior == "process.fork" || strings.HasPrefix(behavior, "file.") || behavior == "network.connect" {
+		if behavior == "process.exec" || behavior == "process.fork" || strings.HasPrefix(behavior, "file.") || behavior == "network.connect" || behavior == "network.accept" {
 			filter.BinaryPrefixes = clone(value.BinaryPrefixes)
 		}
 		if strings.HasPrefix(behavior, "file.") {
 			filter.FilePrefixes = clone(value.FilePrefixes)
 		}
-		if behavior == "network.connect" {
+		if behavior == "network.connect" || behavior == "network.accept" {
 			filter.SocketFamilies, filter.SocketAddrs, filter.SocketPorts = clone(value.SocketFamilies), clone(value.SocketAddrs), clone(value.SocketPorts)
 		}
 		result = append(result, filter)
@@ -292,7 +292,7 @@ func normalizeStrings(values []string) []string {
 }
 func knownBehavior(value string) bool {
 	switch value {
-	case "process.exec", "process.exit", "process.fork", "file.open", "file.read", "file.write", "file.chmod", "network.connect":
+	case "process.exec", "process.exit", "process.fork", "file.open", "file.read", "file.write", "file.chmod", "network.connect", "network.accept":
 		return true
 	}
 	return false

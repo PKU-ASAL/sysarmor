@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/sysarmor/sysarmor-next-project/apps/endpoint/internal/adapters/config"
@@ -15,6 +16,7 @@ import (
 	detectionadapter "github.com/sysarmor/sysarmor-next-project/apps/endpoint/internal/adapters/detection"
 	"github.com/sysarmor/sysarmor-next-project/apps/endpoint/internal/adapters/sensor/fake"
 	"github.com/sysarmor/sysarmor-next-project/apps/endpoint/internal/adapters/sensor/tetragon"
+	windowsetw "github.com/sysarmor/sysarmor-next-project/apps/endpoint/internal/adapters/sensor/windowsetw"
 	"github.com/sysarmor/sysarmor-next-project/apps/endpoint/internal/adapters/sqlite"
 	agentruntime "github.com/sysarmor/sysarmor-next-project/apps/endpoint/internal/bootstrap/runtime"
 	"github.com/sysarmor/sysarmor-next-project/apps/endpoint/internal/domain/detection/matcher"
@@ -192,6 +194,9 @@ func sensorFromConfig(cfg config.Config) (contract.Sensor, error) {
 			count = 1
 		}
 		return fake.NewWithStartupEvents(count), nil
+	case "windows-etw":
+		cursorPath := filepath.Join(cfg.Local.StatePath, "windows-etw-cursor.json")
+		return windowsetw.NewBackend(cfg.Sensor.ETWDirectory, cursorPath, cfg.Sensor.Version), nil
 	case "tetragon":
 		return tetragonSensor(cfg)
 	default:

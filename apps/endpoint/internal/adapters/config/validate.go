@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	"github.com/sysarmor/sysarmor-next-project/packages/sensor-sdk/contract"
@@ -27,8 +28,11 @@ func (c Config) Validate() error {
 	if (c.Manager.TLSCert == "") != (c.Manager.TLSKey == "") {
 		return fmt.Errorf("manager.tls_cert and manager.tls_key must be configured together")
 	}
-	if c.Sensor.Backend != "tetragon" && c.Sensor.Backend != "fake" {
-		return fmt.Errorf("sensor.backend must be tetragon or fake")
+	if c.Sensor.Backend != "tetragon" && c.Sensor.Backend != "fake" && c.Sensor.Backend != "windows-etw" {
+		return fmt.Errorf("sensor.backend must be tetragon, windows-etw, or fake")
+	}
+	if c.Sensor.Backend == "windows-etw" && (!filepath.IsAbs(c.Sensor.ETWDirectory) || strings.TrimSpace(c.Sensor.ETWDirectory) == "") {
+		return fmt.Errorf("sensor.etw_directory must be an absolute path for windows-etw")
 	}
 	if c.Sensor.Mode != "managed" && c.Sensor.Mode != "external" {
 		return fmt.Errorf("sensor.mode must be managed or external")
@@ -73,6 +77,9 @@ func validateRuntimeLimits(c Config) error {
 	}
 	if c.Local.Export.MaxInflight != 1 {
 		return fmt.Errorf("local.export.max_inflight must be 1")
+	}
+	if c.Local.Export.QueueCapacityBatches < 0 || c.Local.Export.QueueCapacityBatches > 1024 {
+		return fmt.Errorf("local.export.queue_capacity_batches must be between 0 and 1024")
 	}
 	if c.Local.Storage.MaxBytes <= 0 || c.Local.Storage.MinFreeBytes <= 0 || c.Local.Storage.SegmentSize <= 0 || c.Local.Storage.SignalMaxCount <= 0 {
 		return fmt.Errorf("local.storage limits must be positive")

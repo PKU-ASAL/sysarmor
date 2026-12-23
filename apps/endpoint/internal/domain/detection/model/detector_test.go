@@ -32,7 +32,7 @@ func TestTokenVectorUsesUnicodeCodePointSubwords(t *testing.T) {
 	embedding := compileEmbedding(Embedding{
 		Dimension: 1, MinN: 3, MaxN: 3, BucketCount: 1024,
 		Subwords: []SubwordVector{{Bucket: 537, Vector: []float32{1}}, {Bucket: 611, Vector: []float32{3}}},
-	})
+	}, 0)
 	vector, ok := tokenVector("测试", embedding)
 	if !ok || len(vector) != 1 || vector[0] != 2 {
 		t.Fatalf("unicode token vector = %v ok=%v, want [2] true", vector, ok)
@@ -46,16 +46,16 @@ func TestScoreUsesDeterministicVAEAndStabilityCorrection(t *testing.T) {
 		t.Fatal(err)
 	}
 	score := detector.Score(domainprocess.Snapshot{Binary: "/bin/bash"})
-	if math.Abs(float64(score)-math.Log(50)) > 1e-5 {
-		t.Fatalf("score = %v, want %v", score, math.Log(50))
+	if math.Abs(float64(score)-math.Log(101.0/3.0)) > 1e-4 {
+		t.Fatalf("score = %v, want %v", score, math.Log(101.0/3.0))
 	}
 	bundle.Stability.Processes[0].Weight = 2
 	detector, err = NewDetector(bundle)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if corrected := detector.Score(domainprocess.Snapshot{Binary: "/bin/bash"}); math.Abs(float64(corrected)-math.Log(25)) > 1e-5 {
-		t.Fatalf("stability-corrected score = %v, want %v", corrected, math.Log(25))
+	if corrected := detector.Score(domainprocess.Snapshot{Binary: "/bin/bash"}); math.Abs(float64(corrected)-math.Log(101.0/6.0)) > 1e-4 {
+		t.Fatalf("stability-corrected score = %v, want %v", corrected, math.Log(101.0/6.0))
 	}
 }
 
@@ -77,7 +77,7 @@ func TestDetectorEmitsImmutableModelCandidateLifecycle(t *testing.T) {
 	if candidate.Stage != domaindetection.SignalStageCandidate || candidate.DetectorKind != domaindetection.DetectorKindModel {
 		t.Fatalf("classification = %+v", candidate)
 	}
-	if candidate.ModelRef != "model:profile-v2" || candidate.FeatureSchema != FeatureSchemaV2 || candidate.EventRefs[0] != "event-a" {
+	if candidate.ModelRef != "model:profile-v2" || candidate.FeatureSchema != FeatureSchemaV3 || candidate.EventRefs[0] != "event-a" {
 		t.Fatalf("provenance = %+v", candidate)
 	}
 	profile.Labels["scenario"] = "mutated"
@@ -151,10 +151,10 @@ func scoringTestBundle() Bundle {
 		{Token: "tmp", Vector: []float32{0, 0}},
 	}
 	bundle.Embedding.Subwords = nil
-	bundle.VAE.EncoderWeights = []float32{0, 0, 0, 0}
+	bundle.VAE.EncoderWeights = []float32{0, 0, 0, 0, 0, 0}
 	bundle.VAE.MeanWeights = []float32{0, 0}
 	bundle.VAE.DecoderWeights = []float32{0, 0}
-	bundle.VAE.OutputWeights = []float32{0, 0, 0, 0}
+	bundle.VAE.OutputWeights = []float32{0, 0, 0, 0, 0, 0}
 	bundle.Stability.Processes = []WeightedValue{{Value: "bash", Weight: 1}}
 	bundle.Rarity.DefaultFile, bundle.Rarity.DefaultNetwork = 1, 1
 	bundle.Rarity.Files = []WeightedValue{{Value: "/rare", Weight: 1}, {Value: "/tmp/payload", Weight: 1}}

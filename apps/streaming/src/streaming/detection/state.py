@@ -429,9 +429,11 @@ class DetectionState:
         scope = self._scopes.get(scope_key, AgentAnalysisContext())
         return sorted((observed_ns, identity) for identity, observed_ns in scope.emitted.items())
 
-    def cleanup(self, scope_key: str, timestamp_ns: int, policy) -> None:
+    def cleanup(self, scope_key: str, timestamp_ns: int, policy) -> int:
+        """Evict expired records; return how many were removed (0 = no-op)."""
         scope = self._scopes.setdefault(scope_key, AgentAnalysisContext())
         scope.latest_ns = max(scope.latest_ns, timestamp_ns)
+        before = len(scope.events) + len(scope.signals)
         eviction = evict(scope, self._max_scope_records)
         self._expire_detector_states(scope, scope.latest_ns)
         if eviction.changed:
@@ -445,6 +447,7 @@ class DetectionState:
                 changed_edge_ids=tuple(edge_id for edge_id, _ in scope.graph.edges()),
                 graph_rebuilt=True,
             ))
+        return before - len(scope.events) - len(scope.signals)
 
     def records(self, scope_key: str):
         scope = self._scopes.get(scope_key, AgentAnalysisContext())

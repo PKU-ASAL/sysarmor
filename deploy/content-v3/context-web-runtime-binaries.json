@@ -1,0 +1,32 @@
+{
+  "api_version": "sysarmor.content/v1",
+  "kind": "contextset",
+  "metadata": {
+    "id": "ctx:web-runtime-binaries",
+    "version": "2026.12.07.1"
+  },
+  "spec": {
+    "value_type": "process_binary_name",
+    "values": [
+      "apache2",
+      "gunicorn",
+      "httpd",
+      "java",
+      "nginx",
+      "node",
+      "nodejs",
+      "php-fpm",
+      "python",
+      "python3",
+      "tomcat",
+      "uwsgi"
+    ]
+  },
+  "integrity": {
+    "digest_alg": "sha256",
+    "digest": "f5320d58c95a0d7a0e689662227e0fa50a1cb76e2b4e37a6c87bfae37ea3ed3c",
+    "signature_alg": "ed25519",
+    "key_id": "stair-integration",
+    "signature": "9ZWZdMlfFSGS/FM4H1/oQJK3WWLnYraY6LvXZ0ljoo/2UQirD08DDVCBNOiBMBFjDVqn67gDVOVVLTKY/rxTBg=="
+  }
+}

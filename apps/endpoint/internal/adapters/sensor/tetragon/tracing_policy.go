@@ -150,10 +150,10 @@ func (b *Backend) cleanupRuntimePolicy() {
 		return
 	}
 	if trimmed == "" {
-		b.setError(fmt.Errorf("delete tetragon tracing policy %s: %w", runtimeTracingPolicyName, err))
+		b.recordCleanupError(fmt.Errorf("delete tetragon tracing policy %s: %w", runtimeTracingPolicyName, err))
 		return
 	}
-	b.setError(fmt.Errorf("delete tetragon tracing policy %s: %w: %s", runtimeTracingPolicyName, err, trimmed))
+	b.recordCleanupError(fmt.Errorf("delete tetragon tracing policy %s: %w: %s", runtimeTracingPolicyName, err, trimmed))
 }
 
 func needsTracingPolicy(intent contract.CollectionIntent) bool {

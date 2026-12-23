@@ -3,6 +3,7 @@ package runtime
 import (
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	domaindetection "github.com/sysarmor/sysarmor-next-project/apps/endpoint/internal/domain/detection"
@@ -15,6 +16,7 @@ const defaultMaxCEPRefs = 128
 const maxSuppressionKeys = 8192
 
 type Engine struct {
+	mu          sync.RWMutex
 	nextID      uint64
 	rules       map[string]effectiveRule
 	cep         map[string]*cepRuleState
@@ -286,6 +288,8 @@ func (e *Engine) Metrics() Metrics {
 	if e == nil {
 		return Metrics{}
 	}
+	e.mu.RLock()
+	defer e.mu.RUnlock()
 	metrics := e.metrics
 	if len(metrics.EventsByBehavior) > 0 {
 		metrics.EventsByBehavior = cloneMetricsMap(metrics.EventsByBehavior)
@@ -305,6 +309,8 @@ func (e *Engine) Process(ev domainevent.Event) []*domaindetection.Signal {
 	if e == nil || !ev.SubjectPresent {
 		return nil
 	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
 	start := time.Now()
 	view := newEventView(ev)
 	behavior := view.behavior

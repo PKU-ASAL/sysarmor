@@ -15,6 +15,7 @@ type Config struct {
 	Content   ContentConfig
 	Learning  LearningConfig
 	Resource  ResourceConfig
+	Response  ResponseConfig
 }
 
 type AgentConfig struct {
@@ -34,7 +35,7 @@ type LocalStorageConfig struct {
 
 type LocalExportConfig struct {
 	RetryInitial, RetryMax, RequestTimeout time.Duration
-	MaxInflight                            int
+	MaxInflight, QueueCapacityBatches      int
 	WireCompression                        string
 }
 
@@ -54,7 +55,7 @@ type SensorConfig struct {
 	ProcessCacheSize, DataCacheSize, EventQueueSize        int
 	RBQueueSize, BTFPath, BPFFSPath                        string
 	RequireBTF, RequireBPFFS                               bool
-	PolicyPath, EventSource                                string
+	PolicyPath, EventSource, ETWDirectory                  string
 	Scope                                                  RuntimeScope
 	FakeStartupEvents                                      int
 	ObserveOnly                                            bool
@@ -76,3 +77,5 @@ type PolicyConfig struct{ Path string }
 type ContentConfig struct{ DefaultPath, Path, TrustKeys string }
 type LearningConfig struct{ ModelPath, TrustKeys string }
 type ResourceConfig struct{ MaxActiveCEPGroups, MaxEventRefsPerSignal int }
+
+type ResponseConfig struct{ ScriptDir, PythonBin string }

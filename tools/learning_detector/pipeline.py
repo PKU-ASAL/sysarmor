@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Collect canonical Events and replay FeatureSchemaV2 ProcessProfile detection."""
+"""Collect canonical Events and replay FeatureSchemaV3 ProcessProfile detection."""
 
 from __future__ import annotations
 

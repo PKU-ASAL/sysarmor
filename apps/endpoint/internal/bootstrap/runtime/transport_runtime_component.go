@@ -21,26 +21,28 @@ type transportRuntimeDependencies struct {
 }
 
 type TransportRuntime struct {
-	dependencies  transportRuntimeDependencies
-	sensor        sensorruntime.Runtime
-	bus           *telemetryadapter.Bus
-	batcher       *telemetryadapter.Batcher
-	sender        *telemetryadapter.RuntimeSender
-	startedAt     time.Time
-	scopeType     string
-	scopeSelector string
+	dependencies   transportRuntimeDependencies
+	sensor         sensorruntime.Runtime
+	bus            *telemetryadapter.Bus
+	batcher        *telemetryadapter.Batcher
+	sender         *telemetryadapter.RuntimeSender
+	startedAt      time.Time
+	scopeType      string
+	scopeSelector  string
+	responseConfig config.ResponseConfig
 }
 
 func NewTransportRuntime(dependencies transportRuntimeDependencies, sensor sensorruntime.Runtime, bus *telemetryadapter.Bus, batcher *telemetryadapter.Batcher, sender *telemetryadapter.RuntimeSender, startedAt time.Time, scopeType, scopeSelector string) *TransportRuntime {
 	return &TransportRuntime{
-		dependencies:  dependencies,
-		sensor:        sensor,
-		bus:           bus,
-		batcher:       batcher,
-		sender:        sender,
-		startedAt:     startedAt,
-		scopeType:     scopeType,
-		scopeSelector: scopeSelector,
+		dependencies:   dependencies,
+		sensor:         sensor,
+		bus:            bus,
+		batcher:        batcher,
+		sender:         sender,
+		startedAt:      startedAt,
+		scopeType:      scopeType,
+		scopeSelector:  scopeSelector,
+		responseConfig: dependencies.config.Response,
 	}
 }
 

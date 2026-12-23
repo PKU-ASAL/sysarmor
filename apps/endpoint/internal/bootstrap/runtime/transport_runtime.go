@@ -10,6 +10,7 @@ import (
 	grpcinbound "github.com/sysarmor/sysarmor-next-project/apps/endpoint/internal/adapters/inbound/grpc"
 	grpcoutbound "github.com/sysarmor/sysarmor-next-project/apps/endpoint/internal/adapters/outbound/grpc"
 	adapterresponse "github.com/sysarmor/sysarmor-next-project/apps/endpoint/internal/adapters/response"
+	"github.com/sysarmor/sysarmor-next-project/apps/endpoint/internal/adapters/sensor/tetragon"
 	"github.com/sysarmor/sysarmor-next-project/apps/endpoint/internal/adapters/sqlite"
 	agentcontrol "github.com/sysarmor/sysarmor-next-project/apps/endpoint/internal/application/control"
 	appresponse "github.com/sysarmor/sysarmor-next-project/apps/endpoint/internal/application/response"
@@ -81,14 +82,27 @@ func (r *TransportRuntime) runControlChannel(ctx context.Context, manager, token
 
 func (r *TransportRuntime) newControlDispatcher() *grpcinbound.Dispatcher {
 	dependencies := r.dependencies
+	enforcer := r.buildEnforcer(dependencies)
 	return grpcinbound.NewDispatcher(grpcinbound.Dependencies{
 		Policy:  dependencies.policy.policyController(r.sensor, r.batcher),
 		Content: agentcontrol.NewContentController(newContentApplicationAdapter(dependencies.policy)),
 		Response: appresponse.NewService(
 			newResponseContext(dependencies.policy, r.scopeType, r.scopeSelector),
-			adapterresponse.NewEnforcer(dependencies.sensorPort),
+			enforcer,
 		),
 	}, dependencies.out)
+}
+
+func (r *TransportRuntime) buildEnforcer(dependencies transportRuntimeDependencies) *adapterresponse.Enforcer {
+	tetragonBackend := dependencies.sensorPort
+	if r.responseConfig.ScriptDir != "" {
+		scriptBackend := adapterresponse.NewScriptExecutor(r.responseConfig.ScriptDir, r.responseConfig.PythonBin)
+		if tetragonBackend, ok := dependencies.sensorPort.(*tetragon.Backend); ok {
+			scriptBackend.SetEnforcer(tetragonBackend)
+		}
+		return adapterresponse.NewMultiEnforcer(tetragonBackend, scriptBackend)
+	}
+	return adapterresponse.NewEnforcer(tetragonBackend)
 }
 
 func handleInitialControlFrames(ctx context.Context, session *grpcoutbound.ControlChannel, dispatcher *grpcinbound.Dispatcher, identity grpcinbound.Identity, frames []*controlplanev1.ControlFrame) error {

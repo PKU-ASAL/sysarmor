@@ -24,11 +24,15 @@ func (spool *LocalSpool) Checkpoint(ctx context.Context, epoch string) (domainte
 	return domaintelemetry.Position{SegmentID: checkpoint.SegmentID, RecordOffset: checkpoint.RecordOffset, BatchID: checkpoint.LastBatchID}, err
 }
 
-func (spool *LocalSpool) Read(ctx context.Context, epoch string, fromSequence uint64, limit int) ([]domaintelemetry.StoredBatch, error) {
+func (spool *LocalSpool) Read(ctx context.Context, epoch string, fromSequence uint64, after domaintelemetry.Position, limit int) ([]domaintelemetry.StoredBatch, error) {
 	if spool == nil || spool.store == nil {
 		return nil, fmt.Errorf("telemetry spool is not configured")
 	}
-	stored, err := spool.store.ReadBatches(ctx, sqlite.ReadOptions{Limit: limit, FromSequence: fromSequence, EnrollmentEpoch: epoch})
+	var sqliteAfter *sqlite.Position
+	if after.SegmentID != 0 {
+		sqliteAfter = &sqlite.Position{SegmentID: after.SegmentID, RecordOffset: after.RecordOffset, BatchSequence: after.BatchSequence, BatchID: after.BatchID}
+	}
+	stored, err := spool.store.ReadBatches(ctx, sqlite.ReadOptions{Limit: limit, FromSequence: fromSequence, EnrollmentEpoch: epoch, AfterPosition: sqliteAfter})
 	if err != nil {
 		return nil, err
 	}

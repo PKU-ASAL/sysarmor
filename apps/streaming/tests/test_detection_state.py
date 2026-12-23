@@ -52,7 +52,10 @@ class DetectionStateTest(unittest.TestCase):
         measured = [result for result in results if result.metrics]
         self.assertEqual(1, len(measured))
         self.assertGreaterEqual(measured[0].metrics["analysis_ms"], 0)
-        self.assertEqual("rule-correlation-v1", measured[0].detector_diagnostics[0]["detector"])
+        self.assertIn(
+            "rule-correlation-v1",
+            {item["detector"] for item in measured[0].detector_diagnostics},
+        )
 
     def test_process_batch_analyzes_records_once_and_returns_all_artifacts(self):
         module = load_state()

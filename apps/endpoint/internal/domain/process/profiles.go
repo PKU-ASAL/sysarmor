@@ -121,7 +121,10 @@ func NewProfiles(limits Limits) (*Profiles, error) {
 func (profiles *Profiles) Resolve(observation IdentityObservation) ResolvedIdentity {
 	profiles.mu.Lock()
 	defer profiles.mu.Unlock()
+	return profiles.resolve(observation)
+}
 
+func (profiles *Profiles) resolve(observation IdentityObservation) ResolvedIdentity {
 	process := observation.Process
 	process.StableID = domainevent.StableProcessID(observation.HostID, process.PID, process.StartTimeNS)
 	if process.SensorExecID != "" {

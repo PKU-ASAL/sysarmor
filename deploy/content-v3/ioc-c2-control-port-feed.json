@@ -1,0 +1,22 @@
+{
+  "api_version": "sysarmor.content/v1",
+  "kind": "iocpack",
+  "metadata": {
+    "id": "ioc:c2-control-port-feed",
+    "version": "2026.06.18.1"
+  },
+  "spec": {
+    "value_type": "port",
+    "values": [
+      "443",
+      "8443"
+    ]
+  },
+  "integrity": {
+    "digest_alg": "sha256",
+    "digest": "74ce78db46e77e6f52c0efd69493fd0797ebe37be1d8f57267b07a34db99f8f4",
+    "signature_alg": "ed25519",
+    "key_id": "stair-integration",
+    "signature": "//fvZ+SCTDhzG057DsQT0Zu+3ELs6st7vxaz5SJwjmIRVmXU9j5tENRIK62RptgEZ6LAsVOEWk0YEdVo0LW6Aw=="
+  }
+}

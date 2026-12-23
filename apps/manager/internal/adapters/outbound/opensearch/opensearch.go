@@ -273,6 +273,9 @@ func (i *HTTPIndexer) SearchPage(ctx context.Context, search SearchRequest) (Sea
 		bodyMap["from"] = max(search.Offset, 0)
 	}
 	if sortField := strings.TrimSpace(search.SortField); sortField != "" {
+		if search.Index == SignalsReadAlias && sortField == "@timestamp" {
+			sortField = "observed_at_unix_nano"
+		}
 		order := "asc"
 		if search.SortDesc {
 			order = "desc"
@@ -369,17 +372,34 @@ func termFilter(field, value string) map[string]any {
 
 func timeRangeFilter(search SearchRequest) map[string]any {
 	field := strings.TrimSpace(search.TimeField)
-	if field == "" || (strings.TrimSpace(search.TimeFrom) == "" && strings.TrimSpace(search.TimeTo) == "") {
+	from, to := strings.TrimSpace(search.TimeFrom), strings.TrimSpace(search.TimeTo)
+	if field == "" || (from == "" && to == "") {
 		return nil
 	}
+	if search.Index == SignalsReadAlias && field == "@timestamp" {
+		field = "observed_at_unix_nano"
+		from, to = timeBoundUnixNano(from), timeBoundUnixNano(to)
+	}
 	rangeBody := map[string]any{}
-	if from := strings.TrimSpace(search.TimeFrom); from != "" {
+	if from != "" {
 		rangeBody["gte"] = from
 	}
-	if to := strings.TrimSpace(search.TimeTo); to != "" {
+	if to != "" {
 		rangeBody["lte"] = to
 	}
 	return map[string]any{"range": map[string]any{field: rangeBody}}
+}
+
+func timeBoundUnixNano(value string) string {
+	if value == "" {
+		return ""
+	}
+	for _, layout := range []string{time.RFC3339Nano, time.RFC3339, "2006-01-02 15:04:05"} {
+		if parsed, err := time.Parse(layout, value); err == nil {
+			return fmt.Sprint(parsed.UTC().UnixNano())
+		}
+	}
+	return value
 }
 
 func (i *HTTPIndexer) setAuth(req *http.Request) {

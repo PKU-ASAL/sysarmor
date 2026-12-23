@@ -25,6 +25,7 @@ SIGNED_MODEL="$MODEL_DIR/model-bundle.signed.json"
 PRIVATE_KEY="$MODEL_DIR/.model-signing.key"
 ENDPOINT_RUNNER="$ROOT/suites/performance/endpoint/run.sh"
 REPORTER="$HERE/report.py"
+NOVELTY_SCALE="${SYSARMOR_LEARNING_NOVELTY_SCALE:-}"
 
 if [[ -z "$TRAINING_DATA" || -z "$CALIBRATION_DATA" ]]; then
   echo "[learning-performance][ERROR] training and calibration datasets are required" >&2
@@ -37,8 +38,13 @@ fi
 mkdir -p "$MODEL_DIR"
 
 make -C "$REPO" build-binary
-python3 "$REPO/tools/learning_detector/prepare_model.py" \
+novelty_args=()
+if [[ -n "$NOVELTY_SCALE" ]]; then
+  novelty_args=(--novelty-scale "$NOVELTY_SCALE")
+fi
+(cd "$REPO/tools/learning_detector" && uv run python prepare_model.py \
   --training "$TRAINING_DATA" --calibration "$CALIBRATION_DATA" --output "$UNSIGNED_MODEL" \
+  "${novelty_args[@]}") \
   > "$MODEL_DIR/calibration.json"
 openssl genpkey -algorithm ED25519 -out "$PRIVATE_KEY" >/dev/null 2>&1
 chmod 0600 "$PRIVATE_KEY"

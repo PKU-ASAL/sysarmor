@@ -1,0 +1,23 @@
+{
+  "api_version": "sysarmor.content/v1",
+  "kind": "contextset",
+  "metadata": {
+    "id": "ctx:trusted-admin-binaries",
+    "version": "2026.07.26.1"
+  },
+  "spec": {
+    "value_type": "process_binary",
+    "values": [
+      "/usr/bin/nano",
+      "/usr/bin/vi",
+      "/usr/bin/vim"
+    ]
+  },
+  "integrity": {
+    "digest_alg": "sha256",
+    "digest": "2435fa4d0f4470123bf87d8dcfdc41307331caca7a0f7939b183e1975bff4da2",
+    "signature_alg": "ed25519",
+    "key_id": "stair-integration",
+    "signature": "mb/Gh/+QatpGqFBdhcEA6EvJvb1oJC/qxvBmMsrCyuUb+C4yEJ6Ei58mW8+prVQS0K5PvVVdvO96lyZUQydaCw=="
+  }
+}

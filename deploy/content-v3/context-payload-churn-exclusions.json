@@ -1,0 +1,26 @@
+{
+ "api_version": "sysarmor.content/v1",
+ "kind": "contextset",
+ "metadata": {
+  "id": "ctx:payload-churn-exclusions",
+  "version": "2026.12.10.1"
+ },
+ "spec": {
+  "value_type": "file_path_prefix",
+  "values": [
+   "/tmp/sess_",
+   "/var/tmp/sess_",
+   "/tmp/llm4pb_",
+   "/tmp/llm4playbook/",
+   "/tmp/_restart_svc",
+   "/tmp/ftp_server_restart"
+  ]
+ },
+ "integrity": {
+  "digest_alg": "sha256",
+  "digest": "495033f51c1bfcfa27d519d8f54a87b820a517a385b26e8eb5af39348fd687ba",
+  "signature_alg": "ed25519",
+  "key_id": "stair-integration",
+  "signature": "OAiSJGGBXpVyYUTWUUHEadXyvJaIJE3aHDj/4NTb9J909rBpdFwDLgpXOmHCJgMHL0zW0fUgiMzv55tWcxZiCQ=="
+ }
+}

@@ -38,8 +38,16 @@ func buildTracingPolicy(intent contract.CollectionIntent) []byte {
 `)
 		writeMatchBinaries(&out, filter.BinaryPrefixes, "      ")
 		writeNamespaceSelectors(&out, intent.NamespaceSelectors, "      ")
-		out.WriteString(`      matchArgs:
-      - index: 1
+		out.WriteString("      matchArgs:\n")
+		// security_socket_connect receives the remote endpoint as sockaddr; Tetragon
+		// exposes destination address and port through SAddr/SPort. All values must
+		// be merged into a single entry per operator: Tetragon ANDs separate
+		// matchArgs entries, so per-value entries can never match. SAddr/SPort must
+		// also precede Family: with this Tetragon version a leading Family filter
+		// stops port matching from being applied.
+		writeSockaddrFilterValues(&out, "SAddr", mergeFilterStrings(filter.SocketAddrs))
+		writeSockaddrFilterValues(&out, "SPort", mergeFilterStrings(filter.SocketPorts))
+		out.WriteString(`      - index: 1
         operator: "Family"
         values:
 `)
@@ -119,7 +127,12 @@ func defaultFilePrefixesForBehavior(behavior string) []string {
 	case domainevent.BehaviorFileRead:
 		return []string{"/root/.ssh", "/var/run/secrets", "/etc/passwd", "/etc/shadow", "/etc/sudoers"}
 	case domainevent.BehaviorFileWrite, domainevent.BehaviorFileChmod:
-		return []string{"/dev/shm", "/tmp", "/var/tmp"}
+		// /var/www/public: webshells must land in the HTTP-accessible web
+		// root to be usable — R11 proved four flags walked through tools
+		// written here while the kernel hook dropped every write event
+		// (the CEP payload-prefix update alone cannot widen the sensor
+		// surface; the Tetragon selector is the true gate).
+		return []string{"/dev/shm", "/tmp", "/var/tmp", "/var/www/public", "/var/www/html"}
 	default:
 		return []string{"/root/.ssh", "/var/run/secrets", "/etc/passwd"}
 	}
@@ -277,4 +290,19 @@ func mergeFilterStrings(lists ...[]string) []string {
 		}
 	}
 	return out
+}
+
+func writeSockaddrFilterValues(out *bytes.Buffer, operator string, values []string) {
+	if len(values) == 0 {
+		return
+	}
+	out.WriteString("      - index: 1\n")
+	out.WriteString("        operator: ")
+	out.WriteString(fmt.Sprintf("%q", operator))
+	out.WriteString("\n        values:\n")
+	for _, value := range values {
+		out.WriteString("        - ")
+		out.WriteString(fmt.Sprintf("%q", value))
+		out.WriteString("\n")
+	}
 }

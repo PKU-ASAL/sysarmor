@@ -42,6 +42,45 @@ func TestManagerDefaultEndpointPolicyPassesStrictPreparation(t *testing.T) {
 	}
 }
 
+func TestManagerDefaultEndpointPolicyInheritsConfiguredAgentScope(t *testing.T) {
+	runner := newEndpointPolicyRunner(t, nil, &healthOnlySensor{})
+	runner.Config.Sensor.Scope = config.RuntimeScope{Type: "container", Selector: "container-a"}
+	runner.wireComponents()
+	policy := policymodel.DefaultManagedPolicy("default")
+	document, err := agentpolicy.EncodeEndpointPolicy(policy.EndpointPolicy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	application := newEndpointPolicyApplication(&runner.policyState, nil, nil)
+	candidate, err := application.PrepareEndpoint(t.Context(), string(document), "managed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	prepared, err := endpointPrepared(candidate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if prepared.intent.ScopeType != "container" || prepared.intent.ScopeSelector != "container-a" {
+		t.Fatalf("manager default policy widened collection scope: got %s/%q", prepared.intent.ScopeType, prepared.intent.ScopeSelector)
+	}
+}
+
+func TestManagerEndpointPolicyCannotWidenConfiguredContainerScope(t *testing.T) {
+	runner := newEndpointPolicyRunner(t, nil, &healthOnlySensor{})
+	runner.Config.Sensor.Scope = config.RuntimeScope{Type: "container", Selector: "container-a"}
+	runner.wireComponents()
+	policy := policymodel.DefaultManagedPolicy("default").EndpointPolicy()
+	policy.Collection.ScopeType = "host"
+	document, err := agentpolicy.EncodeEndpointPolicy(policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	application := newEndpointPolicyApplication(&runner.policyState, nil, nil)
+	if _, err := application.PrepareEndpoint(t.Context(), string(document), "managed"); err == nil || !strings.Contains(err.Error(), "configured agent scope") {
+		t.Fatalf("expected widening policy to be rejected, got %v", err)
+	}
+}
+
 func TestManagerEndpointPolicyPreservesStandaloneSlot(t *testing.T) {
 	store := openEndpointPolicyStore(t)
 	defer store.Close()
@@ -204,7 +243,7 @@ func TestPendingManagerPolicyBecomesAppliedAfterSensorRecovery(t *testing.T) {
 	}
 }
 
-func TestManagedEndpointPolicyDoesNotReconfigureTelemetryBatcher(t *testing.T) {
+func TestManagedEndpointPolicyReconfiguresTelemetryBatcher(t *testing.T) {
 	store, runner, runtime, _ := setupPendingEndpointPolicyTest(t)
 	defer store.Close()
 	sensor := runner.Sensor.(*applyErrorSensor)
@@ -212,14 +251,15 @@ func TestManagedEndpointPolicyDoesNotReconfigureTelemetryBatcher(t *testing.T) {
 	batcher := telemetryadapter.NewBatcher(nil, 10, time.Hour, 2, 12345)
 	controller := newApplicationPolicyController(runner, runtime, batcher)
 	command := managedPolicyCommand("managed", 5)
+	command.Document = `{"policy_id":"managed","version":5,"collection":{"behaviors":["process.exec"]},"detection":{"rulesets":[{"ref":"ruleset:cep-endpoint"}]},"telemetry":{"max_batch_items":1,"max_batch_bytes":65536,"flush_interval":"30s"},"response":{}}`
 
 	result := controller.ApplyPolicy(t.Context(), command)
 
 	if result.Status == "rejected" || result.Status == "pending" {
 		t.Fatalf("result=%+v", result)
 	}
-	if got := batcher.Stats().MaxBytes; got != 12345 {
-		t.Fatalf("batch max bytes=%d want 12345", got)
+	if got := batcher.Stats().MaxBytes; got != 65536 {
+		t.Fatalf("batch max bytes=%d want 65536", got)
 	}
 }
 

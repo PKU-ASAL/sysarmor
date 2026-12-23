@@ -1,0 +1,18 @@
+{
+  "api_version": "sysarmor.content/v1",
+  "kind": "contextset",
+  "metadata": {
+    "id": "ctx:shell-binaries-windows",
+    "version": "2026.11.14.1"
+  },
+  "spec": {
+    "value_type": "process_binary_name",
+    "values": [
+      "cmd",
+      "cscript",
+      "powershell",
+      "pwsh",
+      "wscript"
+    ]
+  }
+}

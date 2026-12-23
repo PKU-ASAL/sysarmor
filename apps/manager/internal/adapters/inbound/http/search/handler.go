@@ -1,11 +1,13 @@
 package search
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -50,6 +52,7 @@ func (handler *Handler) resolve(writer http.ResponseWriter, request *http.Reques
 var telemetrySearchFields = []searchFieldResponse{
 	{Name: "@timestamp", Type: "date", Searchable: true, Aggregatable: true},
 	{Name: "agent.id", Type: "keyword", Searchable: true, Aggregatable: true},
+	{Name: "event.id", Type: "keyword", Searchable: true, Aggregatable: true},
 	{Name: "event.action", Type: "keyword", Searchable: true, Aggregatable: true},
 	{Name: "event.kind", Type: "keyword", Searchable: true, Aggregatable: true},
 	{Name: "event.severity", Type: "keyword", Searchable: true, Aggregatable: true},
@@ -276,15 +279,32 @@ func filterTelemetryDocuments(index string, raw []json.RawMessage, exact map[str
 
 func decodeRawDocument(raw json.RawMessage) (map[string]any, bool) {
 	var doc map[string]any
-	if err := json.Unmarshal(raw, &doc); err != nil {
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	if err := decoder.Decode(&doc); err != nil {
 		return nil, false
 	}
 	return doc, true
 }
 
+// documentFieldValue 读取字段值；公开字段在投影文档中可能存放于根级同义字段。
+func documentFieldValue(doc map[string]any, field string) string {
+	value := strings.TrimSpace(documentString(doc, field))
+	if value != "" {
+		return value
+	}
+	switch field {
+	case "event.id":
+		return strings.TrimSpace(documentString(doc, "id"))
+	case "agent.id":
+		return strings.TrimSpace(documentString(doc, "agent_id"))
+	}
+	return ""
+}
+
 func documentMatchesExact(doc map[string]any, exact map[string]string) bool {
 	for field, want := range exact {
-		if got := strings.TrimSpace(documentString(doc, field)); !strings.EqualFold(got, want) {
+		if !strings.EqualFold(documentFieldValue(doc, field), want) {
 			return false
 		}
 	}
@@ -318,10 +338,14 @@ func timeMatches(ts time.Time, tr searchTime) bool {
 
 func telemetryRowFromDocument(doc telemetryDocument) telemetrySearchRow {
 	source := telemetrySource(doc.source)
+	timestamp := firstNonEmptyString(documentString(doc.source, "@timestamp"), documentString(doc.source, "timestamp"))
+	if timestamp == "" && !doc.timestamp.IsZero() {
+		timestamp = doc.timestamp.Format(time.RFC3339Nano)
+	}
 	return telemetrySearchRow{
 		Index:     doc.index,
 		ID:        firstNonEmptyString(documentString(doc.source, "id"), documentString(doc.source, "_id")),
-		Timestamp: documentString(doc.source, "@timestamp"),
+		Timestamp: timestamp,
 		Severity:  documentString(doc.source, "event.severity"),
 		Host:      documentString(doc.source, "host.name"),
 		Summary:   firstNonEmptyString(documentString(doc.source, "event.summary"), documentString(doc.source, "summary"), documentString(doc.source, "message")),
@@ -333,8 +357,8 @@ func telemetryRowFromDocument(doc telemetryDocument) telemetrySearchRow {
 
 func telemetrySource(doc map[string]any) map[string]any {
 	source := map[string]any{}
-	for _, field := range []string{"event.kind", "host.name", "event.summary", "event.tactic", "event.severity"} {
-		if value := documentString(doc, field); value != "" {
+	for _, field := range []string{"event.id", "event.kind", "host.name", "event.summary", "event.tactic", "event.severity"} {
+		if value := documentFieldValue(doc, field); value != "" {
 			source[field] = value
 		}
 	}
@@ -401,8 +425,13 @@ func documentString(doc map[string]any, path string) string {
 
 func documentTime(doc map[string]any, field string) time.Time {
 	value := firstNonEmptyString(documentString(doc, field), documentString(doc, "timestamp"))
-	ts, _ := parseSearchTime(value)
-	return ts
+	if ts, ok := parseSearchTime(value); ok {
+		return ts
+	}
+	if nanos, err := strconv.ParseInt(documentString(doc, "observed_at_unix_nano"), 10, 64); err == nil && nanos != 0 {
+		return time.Unix(0, nanos).UTC()
+	}
+	return time.Time{}
 }
 
 func parseSearchTime(value string) (time.Time, bool) {

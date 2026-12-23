@@ -18,7 +18,6 @@ func endpointApplicationResult(identity PolicyIdentity, requestID string, candid
 		Sections: []SectionResult{
 			{Name: "detection", Status: status, Message: "endpoint rules updated"},
 			{Name: "response", Status: status, Message: "response policy updated"},
-			{Name: "resource", Status: "unsupported", Message: "resource policy contract is reserved for the next phase", RequiresRestart: report.RequiresRestart},
 			{Name: "telemetry", Status: status, Message: "telemetry policy accepted"},
 			{Name: "collection", Status: status, Message: "collection policy accepted", RequiresRestart: true},
 		},

@@ -20,6 +20,9 @@ import (
 )
 
 func (b *Backend) Subscribe(ctx context.Context, intent contract.CollectionIntent) (<-chan contract.EventEnvelope, error) {
+	b.mu.Lock()
+	b.cleanupErr = nil
+	b.mu.Unlock()
 	if err := b.ensureIntent(ctx, intent); err != nil {
 		return nil, err
 	}
@@ -30,13 +33,13 @@ func (b *Backend) Subscribe(ctx context.Context, intent contract.CollectionInten
 	}
 	if b.requiresManagedSensorReady() {
 		if err := b.waitManagedSensorReady(ctx); err != nil {
-			stopSensor()
+			b.cleanupSensor(stopSensor)
 			b.setError(err)
 			return nil, err
 		}
 	}
 	if err := b.applyPreparedPolicy(ctx); err != nil {
-		stopSensor()
+		b.cleanupSensor(stopSensor)
 		b.setError(err)
 		return nil, err
 	}
@@ -45,7 +48,7 @@ func (b *Backend) Subscribe(ctx context.Context, intent contract.CollectionInten
 	}
 	source, closeSource, err := b.openEventSource(ctx)
 	if err != nil {
-		stopSensor()
+		b.cleanupSensor(stopSensor)
 		b.setError(err)
 		return nil, err
 	}
@@ -59,8 +62,7 @@ func (b *Backend) Subscribe(ctx context.Context, intent contract.CollectionInten
 	go func() {
 		defer close(out)
 		defer b.setRunning(false)
-		defer b.cleanupRuntimePolicy()
-		defer stopSensor()
+		defer b.cleanupSensor(stopSensor)
 		defer closeSource()
 		scanner := bufio.NewScanner(source)
 		scanner.Buffer(make([]byte, 64*1024), 16*1024*1024)
@@ -80,7 +82,7 @@ func (b *Backend) Subscribe(ctx context.Context, intent contract.CollectionInten
 			}
 			rawRef := rawRefForLine(line)
 			for _, event := range events {
-				if !b.matchesIntentBehavior(event.GetBehavior()) {
+				if !b.matchesIntentEvent(event) {
 					continue
 				}
 				if !b.matchesScope(event) {
@@ -178,6 +180,7 @@ func (b *Backend) startManagedSensor(ctx context.Context) (func(), error) {
 	if b.Bundle.TetragonPath == "" {
 		return func() {}, nil
 	}
+	processCtx := context.WithoutCancel(ctx)
 	_ = os.MkdirAll("/var/run/tetragon", 0o755)
 	_ = os.Remove("/var/run/tetragon/tetragon.pid")
 	spec := ProcessSpec{
@@ -188,19 +191,19 @@ func (b *Backend) startManagedSensor(ctx context.Context) (func(), error) {
 		LogPath: "/var/log/sysarmor/tetragon.log",
 	}
 	if b.Restart.Enabled {
-		if err := b.sensorSupervisor.StartRestarting(ctx, spec, RestartPolicy{
+		if err := b.sensorSupervisor.StartRestarting(processCtx, spec, RestartPolicy{
 			MaxRestarts: b.Restart.MaxRestarts,
 			Delay:       b.Restart.Delay,
 		}); err != nil {
 			return nil, err
 		}
-	} else if err := b.sensorSupervisor.Start(ctx, spec); err != nil {
+	} else if err := b.sensorSupervisor.Start(processCtx, spec); err != nil {
 		return nil, err
 	}
 	return func() {
 		stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		_ = b.sensorSupervisor.Stop(stopCtx)
+		b.recordCleanupError(b.sensorSupervisor.Stop(stopCtx))
 	}, nil
 }
 
@@ -357,7 +360,7 @@ func (b *Backend) openEventSource(ctx context.Context) (io.Reader, func(), error
 		if err != nil {
 			return nil, func() {}, err
 		}
-		return f, func() { _ = f.Close() }, nil
+		return f, func() { b.recordCleanupError(f.Close()) }, nil
 	}
 }
 
@@ -377,8 +380,8 @@ func (b *Backend) openManagedEventSource(ctx context.Context) (io.Reader, func()
 	return stdout, func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		_ = b.eventSupervisor.Stop(ctx)
-		_ = stdout.Close()
+		b.recordCleanupError(b.eventSupervisor.Stop(ctx))
+		b.recordCleanupError(stdout.Close())
 	}, nil
 }
 
